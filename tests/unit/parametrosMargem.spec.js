@@ -160,3 +160,13 @@ describe('cadastro do regime regular (MCR-3)', () => {
     expect(l.tipo).toBe('Crédito de compras do Simples')
   })
 })
+
+describe('MCR-6: produção terceirizada como fração', () => {
+  it('entra no histórico em % e nos tipos de crédito', async () => {
+    const { FRACOES_CREDITO, linhasHistorico } = await import('src/utils/parametrosMargem')
+    expect(FRACOES_CREDITO).toContain('producao_terceirizada')
+    const [linha] = linhasHistorico([{ id: 1, tipo: 'producao_terceirizada', modo: 'simples', valor: '0.25', cnpj_id: null }], [])
+    expect(linha.valor).toContain('25')
+    expect(linha.valor).toContain('%')
+  })
+})

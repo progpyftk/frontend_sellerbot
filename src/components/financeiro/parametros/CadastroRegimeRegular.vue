@@ -39,9 +39,9 @@
     </div>
 
     <div class="crr-bloco">
-      <div class="crr-titulo">Créditos no custo do produto (quando a compra não tem NF-e no sistema)</div>
+      <div class="crr-titulo">Créditos que dependem de você</div>
       <CampoParametro
-        v-for="t in FRACOES"
+        v-for="t in fracoes"
         :key="t.tipo"
         :titulo="t.titulo"
         tipo="aliquota"
@@ -94,12 +94,17 @@ const FRACOES = [
   {
     tipo: 'icms_recuperavel',
     titulo: 'ICMS recuperável médio no custo do produto',
-    nota: 'Parte do custo do Tiny que é ICMS creditável. Sem valor, o custo entra sem crédito de ICMS.',
+    nota: 'Vale para o produto sem NF-e de compra no sistema: parte do custo do Tiny que é ICMS creditável. Com a nota, vale o ICMS destacado nela. Sem valor e sem nota, o custo entra sem crédito de ICMS.',
   },
   {
     tipo: 'credito_simples',
     titulo: 'Compras de fornecedor do Simples: crédito de IBS/CBS',
-    nota: 'Preencha se compra de fornecedores do Simples: o crédito é só o que ele paga no Simples (LC 214, art. 47, § 9º). Sem valor, vale o crédito do regime regular.',
+    nota: 'Nas compras com NF-e de fornecedor do Simples, o crédito de IBS/CBS é só o que ele paga no Simples (LC 214, art. 47, § 9º). Sem valor, essas compras entram sem crédito de IBS/CBS.',
+  },
+  {
+    tipo: 'producao_terceirizada',
+    titulo: 'Produção/processamento terceirizado',
+    nota: 'Parte da produção/processamento feita por terceiros, que dá crédito de IBS/CBS. A feita pela sua equipe é folha e não dá crédito (LC 214, art. 6º, I). Sem valor, toda a produção conta como própria.',
   },
 ]
 
@@ -109,6 +114,8 @@ watch(() => props.cnpj.dados_icms, (d) => Object.assign(form, {
 }), { immediate: true })
 
 const rr = computed(() => props.cnpj.regime_regular)
+// Só os campos que a API já devolve (o frontend pode publicar antes do backend).
+const fracoes = computed(() => FRACOES.filter((t) => rr.value?.[t.tipo]))
 const ncm = computed(() => rr.value.ncm || { produtos_tiny: 0, importados: 0, com_ncm: 0 })
 const anoProjecao = computed(() => String(rr.value.projecao || '').slice(0, 4))
 const aliquotas = computed(() => [

@@ -52,7 +52,7 @@ export function varianteStatusAliquota(status) {
   return status === 'lei' ? 'green' : status === 'parametro' ? 'sky' : 'amber';
 }
 
-/** Corpo do POST das frações de crédito (`icms_recuperavel`, `credito_simples`), digitadas em %. */
+/** Corpo do POST das frações de crédito (`FRACOES_CREDITO`), digitadas em %. */
 export function payloadFracao(tipo, cnpjId, texto) {
   return { tipo, cnpj_id: cnpjId, percentual: numeroDigitado(texto) };
 }
@@ -197,7 +197,11 @@ const ROTULOS_TIPO = {
   embalagem: 'Embalagem',
   icms_recuperavel: 'ICMS recuperável no custo',
   credito_simples: 'Crédito de compras do Simples',
+  producao_terceirizada: 'Produção terceirizada',
 };
+
+/** Tipos guardados como fração e digitados em % (MCR-3 e MCR-6). */
+export const FRACOES_CREDITO = ['icms_recuperavel', 'credito_simples', 'producao_terceirizada'];
 
 /** Linhas da tabela de histórico, com o CNPJ resolvido e o valor formatado pelo tipo. */
 export function linhasHistorico(historico, cnpjs) {
@@ -206,7 +210,7 @@ export function linhasHistorico(historico, cnpjs) {
     const c = porId[h.cnpj_id];
     let valor;
     if (h.modo === 'detalhado') valor = 'Detalhado';
-    else if (h.tipo === 'aliquota' || h.tipo === 'icms_recuperavel' || h.tipo === 'credito_simples') valor = formatPct(h.valor);
+    else if (h.tipo === 'aliquota' || FRACOES_CREDITO.includes(h.tipo)) valor = formatPct(h.valor);
     else valor = `${formatReais(h.valor)} por pedido`;
     return {
       id: h.id,

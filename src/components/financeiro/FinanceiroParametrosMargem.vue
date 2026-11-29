@@ -193,7 +193,7 @@ import FiscalService from 'src/services/FiscalService'
 import { useStore } from 'src/stores/store'
 import { diaLocalIso } from 'src/utils/resultadoPedido'
 import {
-  REGIMES, TEXTO_EMBALAGEM_FULL, TEXTO_FORA_DO_SIMPLES, TEXTO_VIGENCIA, custoDoCnpj, formatCnpj, formatData,
+  FRACOES_CREDITO, REGIMES, TEXTO_EMBALAGEM_FULL, TEXTO_FORA_DO_SIMPLES, TEXTO_VIGENCIA, custoDoCnpj, formatCnpj, formatData,
   formatPct, formatReais, fracaoParaCampoPct, linhasHistorico, mensagemErro, passosConfiguracao, payloadAliquota,
   payloadCusto, payloadFracao, reaisParaCampo, regimeRegular, regimeTemMargem, rotuloOrigemAliquota, rotuloOrigemCusto, rotuloRegime,
 } from 'src/utils/parametrosMargem'
@@ -305,7 +305,7 @@ function ontem() {
 }
 
 function encerrar(tipo, cnpjId) {
-  const mensagem = tipo === 'icms_recuperavel' || tipo === 'credito_simples'
+  const mensagem = FRACOES_CREDITO.includes(tipo)
     ? 'O valor deixa de valer a partir de hoje. As vendas anteriores não mudam.'
     : tipo === 'aliquota'
     ? 'A alíquota digitada deixa de valer a partir de hoje; volta a valer a sugestão das PGDAS, quando houver. As vendas anteriores não mudam.'
