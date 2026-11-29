@@ -11,7 +11,7 @@
   <div v-else-if="coluna === 'lucro_bruto'" class="cc">
     <div :class="['cc-main cc-strong', valor >= 0 ? 'cc-pos' : 'cc-neg']">{{ moeda(valor) }}</div>
     <div :class="['cc-pill', valor >= 0 ? 'cc-pill--pos' : 'cc-pill--neg']">{{ fmtPct(margemPct(resultado)) }} do GMV</div>
-    <div v-if="resultado.custo_incompleto" class="cc-flag">custo incompleto</div>
+    <div v-if="resultado.custo_incompleto" class="cc-flag">{{ rotuloCustoIncompleto(resultado) }}</div>
     <q-tooltip class="bg-grey-9 cc-tip" max-width="320px">
       <div class="cc-tip-title">Lucro bruto = margem de contribuição</div>
       <div v-for="c in COLUNAS_CASCATA" :key="c.chave" :class="['cc-tip-row', c.subtotal ? 'cc-tip-sub' : '']">
@@ -47,7 +47,7 @@
 import { computed } from 'vue'
 import {
   COLUNAS_CASCATA, ROTA_PARAMETROS_MARGEM, formatAliquota, formatDiaMes, linhasEmbalagens, linhasFrete, margemPct,
-  motivoPedeConfiguracao, pctDoGmv, rotuloOrigemCustoPedido, rotuloOrigemImposto, textoMotivo,
+  motivoPedeConfiguracao, pctDoGmv, rotuloCustoIncompleto, rotuloOrigemCustoPedido, rotuloOrigemImposto, textoMotivo,
 } from 'src/utils/resultadoPedido'
 
 const props = defineProps({
@@ -86,7 +86,7 @@ const sub = computed(() => {
 const flag = computed(() => {
   if (props.coluna === 'ads' && r.value.ads_parcial) return 'parcial (D+1)'
   if (props.coluna === 'frete' && r.value.repasse_estimado) return 'repasse estimado'
-  if (props.coluna === 'produto' && r.value.custo_incompleto) return `${r.value.unidades_sem_custo} un. sem custo`
+  if (props.coluna === 'produto' && r.value.custo_incompleto) return `${r.value.unidades_sem_custo} un. · ${rotuloCustoIncompleto(r.value)}`
   return ''
 })
 

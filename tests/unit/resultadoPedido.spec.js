@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  COLUNAS_CASCATA, formatAliquota, linhasEmbalagens, linhasFrete, margemPct, resultadoDaLinha, somarResultados,
+  COLUNAS_CASCATA, formatAliquota, linhasEmbalagens, linhasFrete, margemPct, resultadoDaLinha, rotuloCustoIncompleto,
+  somarResultados, textoCustoIncompleto,
 } from 'src/utils/resultadoPedido'
 
 const bloco = (o = {}) => ({
@@ -206,5 +207,25 @@ describe('retirada dos sócios (MCS-10)', () => {
     const r = resultadoOperacao({ gmv: 300, lucro_bruto: 45 }, { operacional: 100, financeiro: 10, retirada: 50 }, 1000)
     expect(r.retirada).toBe(15)
     expect(r.sobra_final).toBe(-3)
+  })
+})
+
+describe('custo incompleto no painel de vendas (MCR-14)', () => {
+  it('rótulo curto pelo motivo do backend; sem motivo, o genérico', () => {
+    const base = { custo_incompleto: true, unidades_sem_custo: 2 }
+    expect(rotuloCustoIncompleto({ ...base, motivo_custo_incompleto: { codigo: 'erro_sku', texto: 'erro de SKU: não bate com o Tiny' } })).toBe('erro de SKU')
+    expect(rotuloCustoIncompleto({ ...base, motivo_custo_incompleto: { codigo: 'fora_do_tiny', texto: 'SKU não está no Tiny' } })).toBe('fora do Tiny')
+    expect(rotuloCustoIncompleto(base)).toBe('custo incompleto')
+    expect(rotuloCustoIncompleto({ custo_incompleto: false })).toBe('')
+    expect(textoCustoIncompleto({ ...base, motivo_custo_incompleto: { codigo: 'fora_do_tiny', texto: 'SKU não está no Tiny' } }))
+      .toBe('2 unidade(s) sem custo — SKU não está no Tiny: o custo do produto e o lucro bruto estão incompletos.')
+  })
+
+  it('pack do ML leva o motivo do primeiro sub-pedido que tiver', () => {
+    const ok = { gmv: 10, lucro_bruto: 2, custo_incompleto: false }
+    const erro = { gmv: 10, lucro_bruto: 1, custo_incompleto: true, unidades_sem_custo: 1, motivo_custo_incompleto: { codigo: 'erro_sku', texto: 'x' } }
+    const soma = somarResultados([ok, erro])
+    expect(soma.custo_incompleto).toBe(true)
+    expect(rotuloCustoIncompleto(soma)).toBe('erro de SKU')
   })
 })

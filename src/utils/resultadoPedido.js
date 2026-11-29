@@ -48,10 +48,32 @@ export function somarResultados(blocos) {
   }
   out.frete_detalhe = fretes;
   for (const f of ['repasse_estimado', 'ads_parcial', 'custo_incompleto']) out[f] = validos.some((b) => b[f]);
+  out.motivo_custo_incompleto = validos.find((b) => b.motivo_custo_incompleto)?.motivo_custo_incompleto || null;
   out.margem_contribuicao = out.gmv ? out.lucro_bruto / out.gmv : null;
   out.pedidos = validos.length;
   out.parcial = validos.length < blocos.length; // algum pedido do pack sem linha
   return out;
+}
+
+/**
+ * Rótulo curto do custo incompleto para o painel de vendas (MCR-14): erro de SKU, fora do Tiny ou sem custo.
+ * O backend manda `motivo_custo_incompleto` {codigo, texto}; bloco antigo sem motivo cai no genérico.
+ */
+const ROTULO_CUSTO_INCOMPLETO = { erro_sku: 'erro de SKU', fora_do_tiny: 'fora do Tiny', sem_custo_tiny: 'sem custo no Tiny' };
+
+export function rotuloCustoIncompleto(resultado) {
+  if (!resultado?.custo_incompleto) return '';
+  return ROTULO_CUSTO_INCOMPLETO[resultado.motivo_custo_incompleto?.codigo] || 'custo incompleto';
+}
+
+/** Frase do custo incompleto para o detalhe do pedido; sem motivo, o texto de antes. */
+export function textoCustoIncompleto(resultado) {
+  if (!resultado?.custo_incompleto) return '';
+  const motivo = resultado.motivo_custo_incompleto?.texto;
+  const un = `${resultado.unidades_sem_custo} unidade(s) sem custo`;
+  return motivo
+    ? `${un} — ${motivo}: o custo do produto e o lucro bruto estão incompletos.`
+    : `${un} no Tiny: o custo do produto e o lucro bruto estão incompletos.`;
 }
 
 /** Bloco da linha da tabela: pack do ML soma os sub-pedidos; o resto usa `row.resultado`. */

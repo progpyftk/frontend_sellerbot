@@ -36,7 +36,7 @@
         <span class="cd-val">{{ moeda(resultado.repasse) }}</span>
       </div>
       <div v-if="resultado.custo_incompleto" class="cd-aviso">
-        {{ resultado.unidades_sem_custo }} unidade(s) sem custo no Tiny: o custo do produto e o lucro bruto estão incompletos.
+        {{ textoCustoIncompleto(resultado) }}
       </div>
       <div v-if="resultado.ads_parcial" class="cd-aviso">
         O gasto de Ads deste dia ainda não chegou (D+1); o rateio é refeito no próximo sync.
@@ -48,7 +48,7 @@
 <script setup>
 import {
   COLUNAS_CASCATA, ROTA_PARAMETROS_MARGEM, formatAliquota, formatDiaMes, linhasEmbalagens, linhasFrete, margemPct,
-  motivoPedeConfiguracao, rotuloOrigemCustoPedido, rotuloOrigemImposto, textoMotivo,
+  motivoPedeConfiguracao, rotuloOrigemCustoPedido, rotuloOrigemImposto, textoCustoIncompleto, textoMotivo,
 } from 'src/utils/resultadoPedido'
 
 const props = defineProps({
