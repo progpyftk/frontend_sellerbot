@@ -112,10 +112,10 @@
             :valor-atual="valorCusto(c[t.tipo])"
             :origem-rotulo="rotuloCustoCnpj(c[t.tipo])"
             :origem-variant="varianteOrigem(c[t.tipo].origem)"
-            :nota="t.tipo === 'embalagem' ? TEXTO_EMBALAGEM_FULL : ''"
+            :nota="t.nota || (t.tipo === 'embalagem' ? TEXTO_EMBALAGEM_FULL : '')"
             :valor-inicial="reaisParaCampo(c[t.tipo].valor)"
             :modo-inicial="c[t.tipo].modo"
-            :permitir-detalhado="dados.tem_calculo_detalhado"
+            :permitir-detalhado="dados.tem_calculo_detalhado && !t.soSimples"
             :pode-encerrar="custoDoCnpj(c[t.tipo])"
             rotulo-encerrar="Usar o valor de todos os CNPJs"
             :read-only="readOnly"
@@ -137,10 +137,10 @@
           :valor-atual="valorCusto(dados.geral[t.tipo])"
           :origem-rotulo="rotuloOrigemCusto(dados.geral[t.tipo].origem)"
           :origem-variant="varianteOrigem(dados.geral[t.tipo].origem)"
-          :nota="t.tipo === 'embalagem' ? TEXTO_EMBALAGEM_FULL : ''"
+          :nota="t.nota || (t.tipo === 'embalagem' ? TEXTO_EMBALAGEM_FULL : '')"
           :valor-inicial="reaisParaCampo(dados.geral[t.tipo].valor)"
           :modo-inicial="dados.geral[t.tipo].modo"
-          :permitir-detalhado="dados.tem_calculo_detalhado"
+          :permitir-detalhado="dados.tem_calculo_detalhado && !t.soSimples"
           :pode-encerrar="dados.geral[t.tipo].origem === 'digitada'"
           :read-only="readOnly"
           :salvando="salvando === `${t.tipo}-geral`"
@@ -193,7 +193,7 @@ import FiscalService from 'src/services/FiscalService'
 import { useStore } from 'src/stores/store'
 import { diaLocalIso } from 'src/utils/resultadoPedido'
 import {
-  FRACOES_CREDITO, REGIMES, TEXTO_EMBALAGEM_FULL, TEXTO_FORA_DO_SIMPLES, TEXTO_VIGENCIA, custoDoCnpj, formatCnpj, formatData,
+  FRACOES_CREDITO, REGIMES, TEXTO_EMBALAGEM_FULL, TEXTO_FLEX, TEXTO_FORA_DO_SIMPLES, TEXTO_VIGENCIA, custoDoCnpj, formatCnpj, formatData,
   formatPct, formatReais, fracaoParaCampoPct, linhasHistorico, mensagemErro, passosConfiguracao, payloadAliquota,
   payloadCusto, payloadFracao, reaisParaCampo, regimeRegular, regimeTemMargem, rotuloOrigemAliquota, rotuloOrigemCusto, rotuloRegime,
 } from 'src/utils/parametrosMargem'
@@ -201,6 +201,8 @@ import {
 const TIPOS_CUSTO = [
   { tipo: 'producao', titulo: 'Custo de produção/processamento (por pedido)' },
   { tipo: 'embalagem', titulo: 'Custo de embalagem (por pedido)' },
+  // MCR-12: o usuário define quanto paga por entrega Flex, com vigência; sem valor, vale o da página Contas.
+  { tipo: 'flex', titulo: 'Custo da entrega Flex (por entrega)', soSimples: true, nota: TEXTO_FLEX },
 ]
 
 const $q = useQuasar()
@@ -232,6 +234,7 @@ function varianteOrigem(origem) {
 function valorCusto(v) {
   if (!v) return '—'
   if (v.origem === 'detalhado') return 'Pelas notas e equipe'
+  if (v.origem === 'conta') return v.valor_conta == null ? '—' : formatReais(v.valor_conta)
   return v.valor == null ? '—' : formatReais(v.valor)
 }
 

@@ -91,7 +91,10 @@ const erro = ref('')
 watch(() => props.valorInicial, (v) => { texto.value = v })
 watch(() => props.modoInicial, (v) => { modo.value = v === 'detalhado' ? 'detalhado' : 'simples' })
 
-const rotuloCampo = computed(() => (props.tipo === 'aliquota' ? 'Alíquota efetiva' : 'Valor por pedido'))
+const rotuloCampo = computed(() => {
+  if (props.tipo === 'aliquota') return 'Alíquota efetiva'
+  return props.tipo === 'flex' ? 'Valor por entrega' : 'Valor por pedido'
+})
 
 function salvar() {
   if (modo.value === 'simples') {

@@ -67,8 +67,13 @@ export function rotuloOrigemAliquota(origem) {
 }
 
 /** Origem de produção/embalagem (`origem` do vigente ou `resultado.origens` do pedido). */
+/** MCR-12: o custo da entrega Flex vale para os pedidos Flex do Mercado Livre, a partir da data informada. */
+export const TEXTO_FLEX =
+  'Quanto você paga por entrega Flex do Mercado Livre. Vale para os pedidos Flex a partir da data; sem valor aqui, vale o "Frete Flex" da conta na página Contas.';
+
 export function rotuloOrigemCusto(origem) {
   if (origem === 'digitada' || origem === 'simples') return 'Valor por pedido';
+  if (origem === 'conta') return 'Valor da conta (página Contas)';
   if (origem === 'detalhado') return 'Detalhado';
   return 'Não informado';
 }
@@ -195,6 +200,7 @@ const ROTULOS_TIPO = {
   aliquota: 'Alíquota efetiva',
   producao: 'Produção/processamento',
   embalagem: 'Embalagem',
+  flex: 'Entrega Flex',
   icms_recuperavel: 'ICMS recuperável no custo',
   credito_simples: 'Crédito de compras do Simples',
   fornecedor_regular: 'Compras sem nota de fornecedor regular',
@@ -211,7 +217,7 @@ export function linhasHistorico(historico, cnpjs) {
     let valor;
     if (h.modo === 'detalhado') valor = 'Detalhado';
     else if (h.tipo === 'aliquota' || FRACOES_CREDITO.includes(h.tipo)) valor = formatPct(h.valor);
-    else valor = `${formatReais(h.valor)} por pedido`;
+    else valor = `${formatReais(h.valor)} ${h.tipo === 'flex' ? 'por entrega' : 'por pedido'}`;
     return {
       id: h.id,
       tipo: ROTULOS_TIPO[h.tipo] || h.tipo,

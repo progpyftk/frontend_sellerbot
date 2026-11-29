@@ -4,7 +4,7 @@ import {
   custoDoCnpj, formatCnpj, formatPct, fracaoParaCampoPct, linhasHistorico, mensagemErro, numeroDigitado,
   passosConfiguracao, payloadAliquota, payloadCusto, reaisParaCampo, regimeTemMargem, rotuloOrigemAliquota,
   rotuloOrigemCusto, rotuloRegime, validarPercentual, validarReais, payloadFracao, regimeRegular, rotuloStatusAliquota,
-  varianteStatusAliquota, UFS,
+  varianteStatusAliquota, UFS, TEXTO_FLEX,
 } from 'src/utils/parametrosMargem'
 
 const semValor = { origem: 'sem_valor', modo: 'simples', valor: null, registro: null }
@@ -169,5 +169,15 @@ describe('MCR-5: fornecedor regular como fração; produção só pelo valor por
     const [linha] = linhasHistorico([{ id: 1, tipo: 'fornecedor_regular', modo: 'simples', valor: '0.25', cnpj_id: null }], [])
     expect(linha.valor).toContain('25')
     expect(linha.valor).toContain('%')
+  })
+})
+
+describe('custo da entrega Flex (MCR-12)', () => {
+  it('sem valor declarado vale o da conta; histórico diz "por entrega"', () => {
+    expect(rotuloOrigemCusto('conta')).toBe('Valor da conta (página Contas)')
+    const [linha] = linhasHistorico([{ id: 1, tipo: 'flex', cnpj_id: null, modo: 'simples', valor: '15.00', vigencia_de: '2026-12-01' }], [])
+    expect(linha.tipo).toBe('Entrega Flex')
+    expect(linha.valor).toContain('por entrega')
+    expect(TEXTO_FLEX).toContain('página Contas')
   })
 })
