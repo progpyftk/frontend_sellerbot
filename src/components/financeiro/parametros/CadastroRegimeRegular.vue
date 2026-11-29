@@ -97,6 +97,11 @@ const FRACOES = [
     nota: 'Vale para o produto sem NF-e de compra no sistema: parte do custo do Tiny que é ICMS creditável. Com a nota, vale o ICMS destacado nela. Sem valor e sem nota, o custo entra sem crédito de ICMS.',
   },
   {
+    tipo: 'fornecedor_regular',
+    titulo: 'Compras sem NF-e: parte de fornecedor do regime regular',
+    nota: 'Vale para o produto sem NF-e de compra no sistema: a parte comprada de fornecedor do Lucro Real ou Presumido dá crédito de IBS/CBS sobre o custo sem o ICMS. Sem valor, essas compras entram sem crédito de IBS/CBS.',
+  },
+  {
     tipo: 'credito_simples',
     titulo: 'Compras de fornecedor do Simples: crédito de IBS/CBS',
     nota: 'Nas compras com NF-e de fornecedor do Simples, o crédito de IBS/CBS é só o que ele paga no Simples (LC 214, art. 47, § 9º). Sem valor, essas compras entram sem crédito de IBS/CBS.',

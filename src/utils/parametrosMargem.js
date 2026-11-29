@@ -198,10 +198,11 @@ const ROTULOS_TIPO = {
   icms_recuperavel: 'ICMS recuperável no custo',
   credito_simples: 'Crédito de compras do Simples',
   producao_terceirizada: 'Produção terceirizada',
+  fornecedor_regular: 'Compras sem nota de fornecedor regular',
 };
 
 /** Tipos guardados como fração e digitados em % (MCR-3 e MCR-6). */
-export const FRACOES_CREDITO = ['icms_recuperavel', 'credito_simples', 'producao_terceirizada'];
+export const FRACOES_CREDITO = ['icms_recuperavel', 'fornecedor_regular', 'credito_simples', 'producao_terceirizada'];
 
 /** Linhas da tabela de histórico, com o CNPJ resolvido e o valor formatado pelo tipo. */
 export function linhasHistorico(historico, cnpjs) {
