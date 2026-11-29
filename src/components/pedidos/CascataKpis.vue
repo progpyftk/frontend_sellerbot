@@ -52,6 +52,7 @@ const avisos = computed(() => {
   if (k.pedidos_custo_incompleto) partes.push(`${k.pedidos_custo_incompleto} pedido(s) com custo incompleto`)
   if (k.pedidos_ads_parcial) partes.push(`${k.pedidos_ads_parcial} com Ads ainda parcial (D+1)`)
   if (k.pedidos_repasse_estimado) partes.push(`${k.pedidos_repasse_estimado} com repasse estimado`)
+  if (k.pedidos_projecao) partes.push(`${k.pedidos_projecao} do Lucro Real/Presumido pela projeção 2027 (custos líquidos dos créditos; estimativa gerencial, não substitui a apuração)`)
   return partes.join(' · ')
 })
 </script>

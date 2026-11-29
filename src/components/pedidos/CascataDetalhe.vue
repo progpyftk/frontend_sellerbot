@@ -12,6 +12,7 @@
     </div>
 
     <template v-else>
+      <div v-if="resultado.projecao" class="cd-aviso cd-aviso--proj">{{ AVISO_PROJECAO }}</div>
       <template v-for="c in COLUNAS_CASCATA" :key="c.chave">
         <div :class="['cd-row', c.subtotal ? 'cd-row--sub' : '']">
           <span class="cd-label">
@@ -19,7 +20,7 @@
             <span v-if="extra(c.chave)" class="cd-extra">{{ extra(c.chave) }}</span>
           </span>
           <span :class="['cd-val', classe(c)]">
-            {{ c.sinal < 0 && resultado[c.chave] ? '−' : '' }}{{ moeda(Math.abs(Number(resultado[c.chave] || 0))) }}
+            {{ c.sinal < 0 && valorColuna(resultado, c.chave) ? '−' : '' }}{{ moeda(Math.abs(valorColuna(resultado, c.chave))) }}
             <span v-if="c.chave === 'lucro_bruto'" :class="['cd-pill', resultado.lucro_bruto >= 0 ? 'pos' : 'neg']">
               {{ fmtPct(margemPct(resultado)) }} do GMV
             </span>
@@ -49,6 +50,7 @@
 import {
   COLUNAS_CASCATA, ROTA_PARAMETROS_MARGEM, formatAliquota, formatDiaMes, linhasEmbalagens, linhasFrete, margemPct,
   motivoPedeConfiguracao, rotuloOrigemCustoPedido, rotuloOrigemImposto, textoCustoIncompleto, textoMotivo,
+  AVISO_PROJECAO, linhasCredito, linhasImpostoRegular, valorColuna,
 } from 'src/utils/resultadoPedido'
 
 const props = defineProps({
@@ -66,6 +68,7 @@ const extra = (chave) => {
   const r = props.resultado
   const o = r.origens || {}
   const com = (base, origem) => (origem ? `${base} · ${origem}` : base)
+  if (chave === 'imposto' && r.projecao) return `ICMS + CBS + IBS · projeção ${r.projecao}`
   if (chave === 'imposto') return com(formatAliquota(r.aliquota_imposto), rotuloOrigemImposto(o.aliquota))
   if (chave === 'producao') return rotuloOrigemCustoPedido(o.producao)
   if (chave === 'embalagens') return rotuloOrigemCustoPedido(o.embalagem)
@@ -75,13 +78,14 @@ const extra = (chave) => {
 
 const detalhes = (chave) => {
   const r = props.resultado
-  if (chave === 'frete') return linhasFrete(r)
-  if (chave === 'embalagens') return linhasEmbalagens(r)
-  return []
+  if (chave === 'imposto') return linhasImpostoRegular(r)
+  if (chave === 'frete') return [...linhasFrete(r), ...linhasCredito(r, 'frete')]
+  if (chave === 'embalagens') return [...linhasEmbalagens(r), ...linhasCredito(r, 'embalagens')]
+  return linhasCredito(r, chave)
 }
 
 const classe = (c) => {
-  const v = Number(props.resultado[c.chave] || 0)
+  const v = valorColuna(props.resultado, c.chave)
   if (c.chave === 'lucro_bruto') return v >= 0 ? 'pos' : 'neg'
   if (c.subtotal || c.sinal > 0) return 'forte'
   return v ? 'ded' : 'zero'
@@ -110,4 +114,5 @@ const classe = (c) => {
 .cd-pill.pos { background: #c6f6d5; color: #22543d; }
 .cd-pill.neg { background: #fed7d7; color: #742a2a; }
 .cd-aviso { margin-top: 6px; font-size: 11px; color: #975a16; background: #fefcbf; border-radius: 6px; padding: 4px 8px; }
+.cd-aviso--proj { margin: 0 0 6px; color: #2c5282; background: #ebf8ff; }
 </style>

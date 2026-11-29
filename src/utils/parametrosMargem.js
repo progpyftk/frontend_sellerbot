@@ -25,6 +25,10 @@ export function regimeTemMargem(regime) {
 export const TEXTO_VIGENCIA =
   'Vale para as vendas a partir de hoje. As vendas anteriores continuam com o valor da época.';
 
+/** MCR-9: com a margem do Real/Presumido ligada, o aviso do CNPJ é o da projeção, não "em construção". */
+export const TEXTO_PROJECAO_REGIME_REGULAR =
+  'Margem pela projeção das regras de 2027 (CBS 11,2% + IBS 0,1%, ICMS integral), com os custos líquidos dos créditos. Estimativa gerencial: não substitui a apuração. O cálculo lê o ICMS e os créditos do cadastro fiscal abaixo.';
+
 export const TEXTO_FORA_DO_SIMPLES =
   'A margem do Lucro Real e do Presumido está em construção (projeção pelas regras de 2027). Preencha o cadastro fiscal abaixo: é dele que o cálculo vai ler o ICMS e os créditos.';
 

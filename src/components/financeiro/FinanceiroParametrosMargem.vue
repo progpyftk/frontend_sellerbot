@@ -75,7 +75,9 @@
         </div>
         <div v-else-if="!c.regime" class="fpm-aviso">Regime ainda não declarado: sem ele não há margem para este CNPJ.</div>
 
-        <div v-if="c.regime && !regimeTemMargem(c.regime)" class="fpm-aviso">{{ TEXTO_FORA_DO_SIMPLES }}</div>
+        <div v-if="c.regime && !regimeTemMargem(c.regime)" class="fpm-aviso">
+          {{ dados.margem_regime_regular && regimeRegular(c.regime) ? TEXTO_PROJECAO_REGIME_REGULAR : TEXTO_FORA_DO_SIMPLES }}
+        </div>
 
         <CadastroRegimeRegular
           v-if="regimeRegular(c.regime) && c.regime_regular"
@@ -193,7 +195,7 @@ import FiscalService from 'src/services/FiscalService'
 import { useStore } from 'src/stores/store'
 import { diaLocalIso } from 'src/utils/resultadoPedido'
 import {
-  FRACOES_CREDITO, REGIMES, TEXTO_EMBALAGEM_FULL, TEXTO_FLEX, TEXTO_FORA_DO_SIMPLES, TEXTO_VIGENCIA, custoDoCnpj, formatCnpj, formatData,
+  FRACOES_CREDITO, REGIMES, TEXTO_EMBALAGEM_FULL, TEXTO_FLEX, TEXTO_FORA_DO_SIMPLES, TEXTO_PROJECAO_REGIME_REGULAR, TEXTO_VIGENCIA, custoDoCnpj, formatCnpj, formatData,
   formatPct, formatReais, fracaoParaCampoPct, linhasHistorico, mensagemErro, passosConfiguracao, payloadAliquota,
   payloadCusto, payloadFracao, reaisParaCampo, regimeRegular, regimeTemMargem, rotuloOrigemAliquota, rotuloOrigemCusto, rotuloRegime,
 } from 'src/utils/parametrosMargem'

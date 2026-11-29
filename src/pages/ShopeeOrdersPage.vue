@@ -488,6 +488,10 @@
                 <template v-if="props.row.resultado">
                   <span class="frete-val">-{{ formatCurrency(props.row.resultado.taxas) }}</span>
                   <span class="frete-hint">comissão + taxas{{ Number(props.row.ams_commission_fee || 0) ? ' + afiliados' : '' }}</span>
+                  <!-- MCR-9: no Real/Presumido o lucro usa a taxa líquida do crédito de CBS/IBS -->
+                  <span v-if="props.row.resultado.regime_regular" class="frete-hint">
+                    líquido {{ formatCurrency(valorColuna(props.row.resultado, 'taxas')) }} (crédito CBS/IBS)
+                  </span>
                 </template>
                 <template v-else-if="isEscrowReal(props.row)">
                   <span class="frete-val">-{{ formatCurrency(getTaxasShopee(props.row)) }}</span>
@@ -963,7 +967,7 @@ import ShopeeService from 'src/services/ShopeeService'
 import { useStore } from 'src/stores/store'
 import SbTableScrollHint from 'src/components/common/SbTableScrollHint.vue'
 import { isDirectDeliveryCarrier, isEscrowReal, orderRevenue } from 'src/utils/shopeeFinance'
-import { FAIXAS_MARGEM, diaLocalIso, faixaAtiva, paramsMargem, textoFaixaMargem, textoPeriodo } from 'src/utils/resultadoPedido'
+import { FAIXAS_MARGEM, diaLocalIso, faixaAtiva, paramsMargem, textoFaixaMargem, textoPeriodo, valorColuna } from 'src/utils/resultadoPedido'
 
 const $q = useQuasar()
 const authStore = useStore()

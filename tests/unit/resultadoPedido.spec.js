@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   COLUNAS_CASCATA, formatAliquota, linhasEmbalagens, linhasFrete, margemPct, resultadoDaLinha, rotuloCustoIncompleto,
-  somarResultados, textoCustoIncompleto,
+  somarResultados, textoCustoIncompleto, valorColuna, linhasCredito, linhasImpostoRegular, AVISO_PROJECAO,
 } from 'src/utils/resultadoPedido'
 
 const bloco = (o = {}) => ({
@@ -227,5 +227,35 @@ describe('custo incompleto no painel de vendas (MCR-14)', () => {
     const soma = somarResultados([ok, erro])
     expect(soma.custo_incompleto).toBe(true)
     expect(rotuloCustoIncompleto(soma)).toBe('erro de SKU')
+  })
+})
+
+describe('Lucro Real e Presumido na cascata (MCR-9)', () => {
+  const rr = {
+    icms_proprio: 16.47, icms_difal: 0, icms_fcp: 0, cbs: 8.41, ibs: 0.08, icms: 16.47, valor_operacao: 91.52, origem_icms: 'regra',
+    creditos: { taxas: 1.22, frete: 2.03, ads: 0, embalagens: 0.19, produto_icms: 1.8, produto_cbs_ibs: 1.34 },
+    liquidos: { taxas: 10.78, frete: 17.97, ads: 0, embalagens: 1.69, producao: 1.1, produto: 11.86 },
+  }
+  const real = { gmv: 100, imposto: 24.96, taxas: 12, frete: 20, ads: 0, producao: 1.1, embalagens: 1.88, produto: 15,
+    lucro_bruto: 31.64, projecao: '2027', regime_regular: rr }
+
+  it('colunas mostram o líquido e fecham no lucro bruto; Simples mostra o de sempre', () => {
+    const custos = ['taxas', 'frete', 'ads', 'producao', 'embalagens', 'produto'].reduce((s, k) => s + valorColuna(real, k), 0)
+    expect(Math.round((real.gmv - real.imposto - custos) * 100) / 100).toBe(31.64)
+    expect(valorColuna({ taxas: 12 }, 'taxas')).toBe(12)
+  })
+
+  it('detalhe: imposto aberto em ICMS/CBS/IBS e crédito por linha', () => {
+    const imp = Object.fromEntries(linhasImpostoRegular(real))
+    expect(imp).toMatchObject({ 'ICMS próprio': 16.47, CBS: 8.41, IBS: 0.08, 'Origem do ICMS': 'regra UF × UF (estimativa)' })
+    expect(linhasCredito(real, 'produto')).toEqual([['Bruto (pago)', 15], ['(−) Crédito de ICMS', -1.8], ['(−) Crédito de CBS/IBS', -1.34], ['Líquido', 11.86]])
+    expect(linhasCredito({ taxas: 12 }, 'taxas')).toEqual([])
+    expect(AVISO_PROJECAO).toContain('não substitui a apuração')
+  })
+
+  it('pack soma o bloco do regime regular', () => {
+    const soma = somarResultados([real, real])
+    expect(soma.regime_regular.liquidos.produto).toBe(23.72)
+    expect(soma.regime_regular.cbs).toBe(16.82)
   })
 })

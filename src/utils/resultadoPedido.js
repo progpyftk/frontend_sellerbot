@@ -49,6 +49,7 @@ export function somarResultados(blocos) {
   out.frete_detalhe = fretes;
   for (const f of ['repasse_estimado', 'ads_parcial', 'custo_incompleto']) out[f] = validos.some((b) => b[f]);
   out.motivo_custo_incompleto = validos.find((b) => b.motivo_custo_incompleto)?.motivo_custo_incompleto || null;
+  out.regime_regular = somarRegimeRegular(validos.map((b) => b.regime_regular));
   out.margem_contribuicao = out.gmv ? out.lucro_bruto / out.gmv : null;
   out.pedidos = validos.length;
   out.parcial = validos.length < blocos.length; // algum pedido do pack sem linha
@@ -359,4 +360,74 @@ export function textoPeriodo(de, ate, agora = new Date()) {
     return `${ddmm(a)} – ${ddmm(b)}`
   }
   return a ? `Desde ${ddmm(a)}` : `Até ${ddmm(b)}`
+}
+
+
+// --------------------------------------------------------------------------- Lucro Real e Presumido (MCR-9)
+//
+// Projeção pelas regras de 2027 (contrato MCR-2): o imposto é ICMS + CBS + IBS e cada custo tem crédito. As colunas
+// mostram o **líquido** (bruto − crédito), que é o que fecha no lucro bruto; o bruto, o crédito e a origem ficam no
+// detalhe. Fonte: bloco `regime_regular` do backend.
+
+export const AVISO_PROJECAO =
+  'Projeção pelas regras de 2027 (CBS 11,2% + IBS 0,1%, ICMS integral) · estimativa gerencial, não substitui a apuração.'
+
+/** Chave da coluna da cascata → chave em `regime_regular.liquidos` / `creditos`. */
+const CHAVE_CREDITO = { taxas: 'taxas', frete: 'frete', ads: 'ads', embalagens: 'embalagens', produto: 'produto' }
+
+/** Valor que a coluna mostra: no Real/Presumido, o líquido do crédito; no Simples, o valor de sempre. */
+export function valorColuna(resultado, chave) {
+  const liq = resultado?.regime_regular?.liquidos
+  if (liq && liq[chave] != null) return Number(liq[chave])
+  return Number(resultado?.[chave] || 0)
+}
+
+/** Crédito de uma coluna no Real/Presumido (produto = ICMS + CBS/IBS); 0 fora dele. */
+export function creditoColuna(resultado, chave) {
+  const c = resultado?.regime_regular?.creditos
+  if (!c) return 0
+  if (chave === 'produto') return Number(c.produto_icms || 0) + Number(c.produto_cbs_ibs || 0)
+  return Number(c[CHAVE_CREDITO[chave]] || 0)
+}
+
+/** Linhas do detalhe de crédito de uma coluna: bruto pago, crédito e líquido. Vazio fora do Real/Presumido. */
+export function linhasCredito(resultado, chave) {
+  const rr = resultado?.regime_regular
+  if (!rr || (!(chave in CHAVE_CREDITO) && chave !== 'producao')) return []
+  if (chave === 'producao') return [['Sem crédito (folha / valor do usuário)', 'MCR-2 D6']]
+  const bruto = Number(resultado[chave] || 0)
+  const linhas = [['Bruto (pago)', bruto]]
+  if (chave === 'produto') {
+    linhas.push(['(−) Crédito de ICMS', -Number(rr.creditos?.produto_icms || 0)])
+    linhas.push(['(−) Crédito de CBS/IBS', -Number(rr.creditos?.produto_cbs_ibs || 0)])
+  } else {
+    linhas.push(['(−) Crédito de CBS/IBS', -creditoColuna(resultado, chave)])
+  }
+  linhas.push(['Líquido', valorColuna(resultado, chave)])
+  return linhas
+}
+
+const ROTULO_ORIGEM_ICMS = { nfe: 'NF-e de saída', regra: 'regra UF × UF (estimativa)' }
+
+/** Linhas do imposto no Real/Presumido: ICMS (próprio, DIFAL, FCP), CBS e IBS, e a origem do ICMS. */
+export function linhasImpostoRegular(resultado) {
+  const rr = resultado?.regime_regular
+  if (!rr) return []
+  const linhas = [['ICMS próprio', Number(rr.icms_proprio || 0)]]
+  if (Number(rr.icms_difal)) linhas.push(['DIFAL', Number(rr.icms_difal)])
+  if (Number(rr.icms_fcp)) linhas.push(['FCP', Number(rr.icms_fcp)])
+  linhas.push(['CBS', Number(rr.cbs || 0)], ['IBS', Number(rr.ibs || 0)])
+  if (rr.origem_icms) linhas.push(['Origem do ICMS', ROTULO_ORIGEM_ICMS[rr.origem_icms] || rr.origem_icms])
+  return linhas
+}
+
+/** Soma os blocos `regime_regular` de um pack do ML; `null` se nenhum tiver. */
+export function somarRegimeRegular(blocos) {
+  const validos = (blocos || []).filter(Boolean)
+  if (!validos.length) return null
+  const soma = (f) => arred(validos.reduce((s, b) => s + n(f(b)), 0))
+  const grupo = (g) => Object.fromEntries(Object.keys(validos[0][g] || {}).map((k) => [k, soma((b) => b[g]?.[k])]))
+  const out = { ...validos[0], creditos: grupo('creditos'), liquidos: grupo('liquidos') }
+  for (const k of ['valor_operacao', 'icms', 'icms_proprio', 'icms_difal', 'icms_fcp', 'cbs', 'ibs']) out[k] = soma((b) => b[k])
+  return out
 }

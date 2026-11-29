@@ -754,6 +754,10 @@
                 <div class="fee-main">-{{ formatCurrency(getOrderFeeBreakdown(props.row).totalSaleFee) }}</div>
                 <div class="fee-pct">{{ getOrderFeeBreakdown(props.row).effectivePct.toFixed(1) }}% efetivo</div>
                 <div class="fee-type">{{ LISTING_TYPE_LABELS[props.row.items?.[0]?.listing_type_id] || '—' }}</div>
+                <!-- MCR-9: no Real/Presumido o lucro usa a taxa líquida do crédito de CBS/IBS -->
+                <div v-if="resultadoDaLinha(props.row)?.regime_regular" class="fee-pct">
+                  líquido {{ formatCurrency(valorColuna(resultadoDaLinha(props.row), 'taxas')) }} (crédito CBS/IBS)
+                </div>
                 <template v-if="getOrderFeeBreakdown(props.row).anyTaxaFixa">
                   <div class="fee-breakdown-row">
                     <span class="fee-breakdown-label">Comissão</span>
@@ -1437,6 +1441,7 @@ import CascataDetalhe from 'src/components/pedidos/CascataDetalhe.vue'
 import CascataKpis from 'src/components/pedidos/CascataKpis.vue'
 import {
   ATALHOS_PERIODO, FAIXAS_MARGEM, diaLocalIso, faixaAtiva, motivoDaLinha, paramsMargem, resultadoDaLinha, textoFaixaMargem, textoPeriodo,
+  valorColuna,
 } from 'src/utils/resultadoPedido'
 import { useQuasar, copyToClipboard, date } from 'quasar'
 
