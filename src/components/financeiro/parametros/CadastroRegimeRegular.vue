@@ -106,11 +106,6 @@ const FRACOES = [
     titulo: 'Compras de fornecedor do Simples: crédito de IBS/CBS',
     nota: 'Nas compras com NF-e de fornecedor do Simples, o crédito de IBS/CBS é só o que ele paga no Simples (LC 214, art. 47, § 9º). Sem valor, essas compras entram sem crédito de IBS/CBS.',
   },
-  {
-    tipo: 'producao_terceirizada',
-    titulo: 'Produção/processamento terceirizado',
-    nota: 'Parte da produção/processamento feita por terceiros, que dá crédito de IBS/CBS. A feita pela sua equipe é folha e não dá crédito (LC 214, art. 6º, I). Sem valor, toda a produção conta como própria.',
-  },
 ]
 
 const form = reactive({ uf: '', inscricao_estadual: '', regime_especial_icms: '' })
