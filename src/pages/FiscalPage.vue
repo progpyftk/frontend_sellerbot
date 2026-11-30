@@ -606,7 +606,7 @@
                   </q-file>
 
                   <div class="text-caption text-grey-6 q-mt-sm text-center">
-                    Limite: até 250 MB comprimido / 10.000 XMLs por arquivo. Você pode anexar vários .zip em etapas (selecione, depois selecione mais) e enviá-los juntos. Remova um item pelo X do chip. O arquivo original é descartado com segurança após a extração.
+                    O .zip pode misturar NF-e, CT-e e NFS-e. Limite: até 250 MB comprimido / 10.000 XMLs por arquivo. Você pode anexar vários .zip em etapas (selecione, depois selecione mais) e enviá-los juntos. Remova um item pelo X do chip. O arquivo original é descartado com segurança após a extração.
                   </div>
 
                   <div class="row items-center justify-between q-mt-md">
@@ -646,7 +646,7 @@
                   <q-icon name="description" size="md" color="primary" class="q-mr-sm" />
                   <div>
                     <div class="text-subtitle1 text-weight-bold text-grey-9">Upload de XMLs Avulsos</div>
-                    <div class="text-caption text-grey-6">Selecione múltiplos arquivos .xml de uma vez</div>
+                    <div class="text-caption text-grey-6">Para as notas que a busca na SEFAZ não traz: NF-e, CT-e e NFS-e</div>
                   </div>
                 </div>
 
@@ -667,7 +667,8 @@
                   </q-file>
 
                   <div class="text-caption text-grey-6 q-mt-sm text-center">
-                    Suporta seleção de dezenas de XMLs (NF-e mod 55 ou eventos de cancelamento).
+                    NF-e (mod. 55) e eventos, CT-e de frete e NFS-e de serviço (Padrão Nacional, ABRASF das prefeituras e
+                    Nota Paulistana). Cada arquivo mostra o tipo e, se recusado, o motivo — veja em "Arquivos" do lote.
                   </div>
 
                   <div class="row justify-end q-mt-md">
@@ -806,7 +807,7 @@
                     :text-color="props.row.status === 'completed' ? 'green-10' : props.row.status === 'processing' ? 'teal-10' : 'red-10'"
                     class="text-weight-bold"
                   >
-                    {{ props.row.status }}
+                    {{ { imported: 'importado', duplicate: 'duplicado', invalid: 'recusado', conflict: 'conflito', needs_review: 'revisar' }[props.row.status] || props.row.status }}
                   </q-chip>
                 </q-td>
               </template>
@@ -1162,8 +1163,11 @@ const selectedBatchId = ref(null);
 const batchFiles = ref([]);
 const loadingBatchFiles = ref(false);
 
+// DRE-29: a mesma importação recebe NF-e, CT-e e NFS-e
+const TIPO_ARQUIVO = { nfe: "NF-e", event: "Evento", cte: "CT-e", nfse: "NFS-e", unknown: "—" };
 const batchFileColumns = [
   { name: "filename", label: "Nome do Arquivo", field: "filename", align: "left" },
+  { name: "source_type", label: "Tipo", field: (r) => TIPO_ARQUIVO[r.source_type] || r.source_type || "—", align: "center" },
   { name: "status", label: "Status", align: "center" },
   { name: "error_message", label: "Mensagem / Detalhe", field: "error_message", align: "left" },
 ];
