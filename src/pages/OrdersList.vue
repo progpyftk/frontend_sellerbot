@@ -624,6 +624,7 @@
                       <span v-if="props.row._isPack" class="ctx-badge pack-badge"><q-icon name="inventory_2" size="8px" />{{ (props.row.items||[]).length }} itens</span>
                       <span v-else-if="props.row.pack_id" class="ctx-badge pack-badge"><q-icon name="inventory_2" size="8px" />Pack</span>
                       <span v-if="props.row.is_catalog" class="ctx-badge catalog-badge"><q-icon name="auto_awesome" size="8px" />Catálogo</span>
+                      <TagsVenda :resultado="resultadoDaLinha(props.row)" />
                     </div>
                   </div>
                 </div>
@@ -1439,6 +1440,7 @@ import SbStickyHScroll from 'src/components/common/SbStickyHScroll.vue'
 import CascataCelula from 'src/components/pedidos/CascataCelula.vue'
 import CascataDetalhe from 'src/components/pedidos/CascataDetalhe.vue'
 import CascataKpis from 'src/components/pedidos/CascataKpis.vue'
+import TagsVenda from 'src/components/pedidos/TagsVenda.vue'
 import {
   ATALHOS_PERIODO, FAIXAS_MARGEM, diaLocalIso, faixaAtiva, motivoDaLinha, paramsMargem, resultadoDaLinha, textoFaixaMargem, textoPeriodo,
   valorColuna,

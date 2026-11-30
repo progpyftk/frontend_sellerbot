@@ -48,6 +48,9 @@ export function somarResultados(blocos) {
   }
   out.frete_detalhe = fretes;
   for (const f of ['repasse_estimado', 'ads_parcial', 'custo_incompleto']) out[f] = validos.some((b) => b[f]);
+  // MCR-16: pack em promoção se algum sub-pedido estiver; Ads pela tag mais forte (campanha > loja)
+  out.em_promocao = validos.some((b) => b.em_promocao);
+  out.em_ads = validos.some((b) => b.em_ads === 'campanha') ? 'campanha' : validos.some((b) => b.em_ads === 'loja') ? 'loja' : '';
   out.motivo_custo_incompleto = validos.find((b) => b.motivo_custo_incompleto)?.motivo_custo_incompleto || null;
   out.regime_regular = somarRegimeRegular(validos.map((b) => b.regime_regular));
   out.margem_contribuicao = out.gmv ? out.lucro_bruto / out.gmv : null;
@@ -430,4 +433,22 @@ export function somarRegimeRegular(blocos) {
   const out = { ...validos[0], creditos: grupo('creditos'), liquidos: grupo('liquidos') }
   for (const k of ['valor_operacao', 'icms', 'icms_proprio', 'icms_difal', 'icms_fcp', 'cbs', 'ibs']) out[k] = soma((b) => b[k])
   return out
+}
+
+
+// --------------------------------------------------------------------------- Tags da venda (MCR-16)
+
+/** Tags do anúncio no dia da venda: promoção (vendido abaixo do preço cheio) e Ads (campanha ou Ads da loja). */
+export function tagsDaVenda(resultado) {
+  if (!resultado) return []
+  const tags = []
+  if (resultado.em_promocao) {
+    tags.push({ chave: 'promocao', rotulo: 'Promoção', icone: 'local_offer', dica: 'Vendido abaixo do preço cheio do anúncio (promoção ativa na hora da venda).' })
+  }
+  if (resultado.em_ads === 'campanha') {
+    tags.push({ chave: 'ads', rotulo: 'Ads', icone: 'campaign', dica: 'O anúncio estava em campanha de Ads com gasto no dia: esta venda recebe o rateio do Ads.' })
+  } else if (resultado.em_ads === 'loja') {
+    tags.push({ chave: 'ads_loja', rotulo: 'Ads loja', icone: 'campaign', dica: 'Ads da loja Shopee (GMV Max) no dia: anuncia a loja inteira, e o gasto é rateado entre todas as vendas da loja.' })
+  }
+  return tags
 }

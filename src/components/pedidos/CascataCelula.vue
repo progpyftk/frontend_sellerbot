@@ -155,7 +155,9 @@ const notaPadrao = computed(() => ({
     ? `ICMS da NF-e de saída ou da regra UF × UF; CBS e IBS sobre o valor da operação sem o ICMS (LC 214, art. 12). ${AVISO_PROJECAO}`
     : 'DAS ÷ receita bruta das 3 últimas competências do PGDAS (média móvel ~90 dias), do CNPJ da conta.',
   frete: `O que o ${marketplace.value} desconta além das taxas: GMV − taxas − frete = repasse.`,
-  ads: `Gasto do dia das campanhas que anunciam os produtos deste pedido, dividido entre as vendas desses anúncios; o que nenhuma venda de anúncio cobriu (ex.: Shopee GMV Max) entra pela participação no GMV da conta no dia.${r.value.ads_parcial ? ' O gasto do dia ainda não chegou; recalcula no próximo sync.' : ''}`,
+  ads: `${props.canal === 'shopee'
+    ? 'Gasto do dia das campanhas de produto vai para as vendas desses anúncios; o Ads da loja (GMV Max) é rateado entre todas as vendas da loja no dia, pelo GMV.'
+    : 'Gasto do dia das campanhas vai para as vendas dos anúncios delas; o que sobra vai só para as vendas do dia cujo anúncio está no Ads. Venda fora do Ads não recebe Ads.'}${r.value.ads_parcial ? ' O gasto do dia ainda não chegou; recalcula no próximo sync.' : ''}`,
   producao: `Mão de obra de preparação por pedido (média móvel de 90 dias, rates de ${formatDiaMes(r.value.snapshot_data)}).`,
   embalagens: `Saco e etiqueta de identificação se fracionado; etiqueta de envio se postado; stretch se postado. Rates de ${formatDiaMes(r.value.snapshot_data)}.`,
   produto: 'Custo médio do Tiny vigente na data da venda, com o frete de compra lançado na nota.',

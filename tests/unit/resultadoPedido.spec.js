@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   COLUNAS_CASCATA, formatAliquota, linhasEmbalagens, linhasFrete, margemPct, resultadoDaLinha, rotuloCustoIncompleto,
-  somarResultados, textoCustoIncompleto, valorColuna, linhasCredito, linhasImpostoRegular, AVISO_PROJECAO,
+  somarResultados, textoCustoIncompleto, valorColuna, linhasCredito, linhasImpostoRegular, AVISO_PROJECAO, tagsDaVenda,
 } from 'src/utils/resultadoPedido'
 
 const bloco = (o = {}) => ({
@@ -257,5 +257,19 @@ describe('Lucro Real e Presumido na cascata (MCR-9)', () => {
     const soma = somarResultados([real, real])
     expect(soma.regime_regular.liquidos.produto).toBe(23.72)
     expect(soma.regime_regular.cbs).toBe(16.82)
+  })
+})
+
+describe('tags da venda (MCR-16)', () => {
+  it('promoção e Ads (campanha ou loja); sem nada, sem tag', () => {
+    expect(tagsDaVenda({ em_promocao: true, em_ads: 'campanha' }).map((t) => t.rotulo)).toEqual(['Promoção', 'Ads'])
+    expect(tagsDaVenda({ em_promocao: false, em_ads: 'loja' }).map((t) => t.rotulo)).toEqual(['Ads loja'])
+    expect(tagsDaVenda({ em_promocao: false, em_ads: '' })).toEqual([])
+    expect(tagsDaVenda(null)).toEqual([])
+  })
+
+  it('pack: promoção se algum sub-pedido; Ads pela tag mais forte', () => {
+    const s = somarResultados([{ gmv: 1, lucro_bruto: 0, em_ads: 'loja' }, { gmv: 1, lucro_bruto: 0, em_ads: 'campanha', em_promocao: true }])
+    expect([s.em_ads, s.em_promocao]).toEqual(['campanha', true])
   })
 })

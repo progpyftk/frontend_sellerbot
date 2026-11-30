@@ -402,6 +402,7 @@
                     :title="isDirectDeliveryCarrier(props.row.shipping_carrier) ? 'Entrega Direta — equivalente ao Flex do ML' : props.row.shipping_carrier">
                     <q-icon name="local_shipping" size="10px" /> {{ props.row.shipping_carrier }}
                   </span>
+                  <TagsVenda :resultado="props.row.resultado" />
                 </div>
                 <div v-if="props.row.items?.length" class="row items-start q-gutter-x-sm">
                   <q-img
@@ -961,6 +962,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import CascataCelula from 'src/components/pedidos/CascataCelula.vue'
 import CascataDetalhe from 'src/components/pedidos/CascataDetalhe.vue'
 import CascataKpis from 'src/components/pedidos/CascataKpis.vue'
+import TagsVenda from 'src/components/pedidos/TagsVenda.vue'
 import SbStickyHScroll from 'src/components/common/SbStickyHScroll.vue'
 import { useQuasar } from 'quasar'
 import ShopeeService from 'src/services/ShopeeService'
