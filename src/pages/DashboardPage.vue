@@ -452,7 +452,9 @@
         :read-only="authStore.isReadOnly"
         @editar="showCustoFixo = true"
       />
-      <CustoFixoDialog v-model="showCustoFixo" @salvo="loadCascata" />
+      <!-- MCR-8: Lucro Real/Presumido — custo fixo por empresa, IRPJ/CSLL hipotéticos com memória de cálculo -->
+      <ResultadoRegimeRegular :read-only="authStore.isReadOnly" :versao="custoFixoVersao" @editar="showCustoFixo = true" />
+      <CustoFixoDialog v-model="showCustoFixo" @salvo="loadCascata(); custoFixoVersao++" />
 
           <!-- ══════════ ABAS ═══════════════════════════════════════════════════ -->
           <div class="tab-bar">
@@ -1462,6 +1464,7 @@ import FinanceiroService from 'src/services/FinanceiroService'
 import CascataKpis from 'src/components/pedidos/CascataKpis.vue'
 import ResultadoOperacao from 'src/components/dashboard/ResultadoOperacao.vue'
 import CustoFixoDialog from 'src/components/dashboard/CustoFixoDialog.vue'
+import ResultadoRegimeRegular from 'src/components/dashboard/ResultadoRegimeRegular.vue'
 import { useStore } from 'src/stores/store'
 import { ROTA_PARAMETROS_MARGEM, agregarCascata, gmvTotalResumo, indicePorDiaConta, margemTexto, variacaoPct } from 'src/utils/resultadoPedido'
 import { passosConfiguracao } from 'src/utils/parametrosMargem'
@@ -1535,6 +1538,7 @@ const cascataPorCanal = computed(() => somaCascataPor('canal'))
 // Resultado da operação (CUSTO-11): custo fixo único da operação, ponderado pelo GMV do recorte
 const authStore = useStore()
 const showCustoFixo = ref(false)
+const custoFixoVersao = ref(0) // MCR-8: recarrega o resultado do Real/Presumido quando o custo fixo muda
 const cascataGmvTotal = computed(() => gmvTotalResumo(cascataResumo.value?.por_conta_dia))
 const cascataEmpresas = computed(() => {
   const canais = filtroCascata().canais

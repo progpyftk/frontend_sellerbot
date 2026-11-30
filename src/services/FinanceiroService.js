@@ -15,6 +15,10 @@ export default {
   },
 
   /** Parâmetros da margem por CNPJ (MCS-3/4/5): alíquota, produção e embalagem em vigor e histórico. */
+  /** MCR-8: resultado da operação e IRPJ/CSLL hipotéticos do Lucro Real/Presumido, com memória de cálculo. */
+  getResultadoOperacao(ano) {
+    return api.get("/api/financeiro/resultado-operacao/", { params: { ano } });
+  },
   getParametrosMargem(params) {
     return api.get("/api/financeiro/parametros-margem/", { params });
   },
