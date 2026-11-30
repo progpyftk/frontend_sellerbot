@@ -198,6 +198,19 @@ export default {
     return api.post(`/api/fiscal/cnpjs/${cnpjId}/regime/`, payload);
   },
   /** Cadastra um CNPJ do login `{cnpj, razao_social?, regime?, vigencia_de?}` e liga Tiny e contas (MCS-2). */
+  /** DRE-26 (FIN-39): situação do certificado A1 do CNPJ (`valido`, `vence_em_breve`, `vencido`, `ambiente`, `ausente`). */
+  getCertificadoA1(cnpjId) {
+    return api.get(`/api/fiscal/cnpjs/${cnpjId}/certificado-a1/`);
+  },
+  enviarCertificadoA1(cnpjId, arquivo, senha) {
+    const form = new FormData();
+    form.append("arquivo", arquivo);
+    form.append("senha", senha || "");
+    return api.post(`/api/fiscal/cnpjs/${cnpjId}/certificado-a1/`, form, { headers: { "Content-Type": "multipart/form-data" } });
+  },
+  removerCertificadoA1(cnpjId) {
+    return api.delete(`/api/fiscal/cnpjs/${cnpjId}/certificado-a1/`);
+  },
   cadastrarCnpj(payload) {
     return api.post("/api/fiscal/cnpjs/cadastrar/", payload);
   },

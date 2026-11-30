@@ -79,6 +79,9 @@
           {{ dados.margem_regime_regular && regimeRegular(c.regime) ? TEXTO_PROJECAO_REGIME_REGULAR : TEXTO_FORA_DO_SIMPLES }}
         </div>
 
+        <!-- DRE-26: certificado A1 para a busca das notas na SEFAZ -->
+        <CertificadoA1Empresa :cnpj-id="c.id" :read-only="readOnly" />
+
         <CadastroRegimeRegular
           v-if="regimeRegular(c.regime) && c.regime_regular"
           :cnpj="c"
@@ -186,6 +189,7 @@ import { useQuasar } from 'quasar'
 
 import CadastroRegimeRegular from 'src/components/financeiro/parametros/CadastroRegimeRegular.vue'
 import CampoParametro from 'src/components/financeiro/parametros/CampoParametro.vue'
+import CertificadoA1Empresa from 'src/components/financeiro/parametros/CertificadoA1Empresa.vue'
 import SbBadge from 'src/components/common/SbBadge.vue'
 import SbCard from 'src/components/common/SbCard.vue'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
