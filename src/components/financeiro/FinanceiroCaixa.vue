@@ -127,7 +127,7 @@
             <strong>{{ formatarMoeda(linha.saldo) }}</strong>
           </template>
           <template #celula-eventos="{ linha }">
-            <span class="text-caption">{{ (linha.eventos || []).join(' · ') || '—' }}</span>
+            <span class="text-caption quebra">{{ (linha.eventos || []).join(' · ') || '—' }}</span>
           </template>
         </SbTabela>
       </SbCard>
@@ -156,16 +156,15 @@
             <strong>{{ formatarMoeda(linha.saldo_fim) }}</strong>
           </template>
           <template #celula-divisao="{ linha }">
-            <span class="text-caption">
+            <span v-if="Number(linha.socios) > 0" class="text-caption quebra">
               {{ textoDaDivisao(linha.divisao) }}
-              <template v-if="Number(linha.socios) > 0">
-                <br />fixo {{ formatarMoeda(linha.divisao?.socio_com_fixo) }} · outros
-                {{ formatarMoeda(linha.divisao?.cada_outro_socio) }}
-              </template>
+              <br />fixo {{ formatarMoeda(linha.divisao?.socio_com_fixo) }} · outros
+              {{ formatarMoeda(linha.divisao?.cada_outro_socio) }}
             </span>
+            <span v-else class="text-caption text-grey-6">sem distribuição</span>
           </template>
           <template #celula-investimentos="{ linha }">
-            <span class="text-caption">
+            <span class="text-caption quebra">
               {{ (linha.investimentos || []).map((i) => `${i.nome} (${dataBr(i.compra_em)})`).join(' · ') || '—' }}
             </span>
           </template>
@@ -207,7 +206,7 @@
 
       <div class="row q-col-gutter-md">
         <!-- 5. Investimentos planejados (editáveis pelo usuário) -->
-        <div class="col-12 col-lg-7">
+        <div class="col-12">
           <SbCard title="Investimentos planejados" eyebrow="comprados quando a reserva cobre o pacote inteiro">
             <div class="row items-center q-mb-sm">
               <span class="text-caption text-grey-7">
@@ -313,8 +312,8 @@
         </div>
 
         <!-- 6. Vencimento das despesas fixas (editável) e saldo por conta -->
-        <div class="col-12 col-lg-5">
-          <SbCard title="Vencimento das despesas fixas" eyebrow="sem dia = espalhado no mês" class="q-mb-md">
+        <div class="col-12 col-md-7">
+          <SbCard title="Vencimento das despesas fixas" eyebrow="sem dia = espalhado no mês">
             <SbTabela
               :colunas="COLUNAS_CUSTO"
               :linhas="custos"
@@ -340,7 +339,8 @@
               </template>
             </SbTabela>
           </SbCard>
-
+        </div>
+        <div class="col-12 col-md-5">
           <SbCard title="Saldo por conta" :eyebrow="`hoje, ${dataBr(payload.hoje)}`">
             <SbTabela
               :colunas="COLUNAS_CONTA"
@@ -756,6 +756,17 @@ onMounted(carregar)
 .dialogo {
   width: 440px;
   max-width: 96vw;
+}
+
+/* Valor negativo não pode quebrar entre o sinal e o "R$"; só eventos e textos longos quebram. */
+:deep(td) {
+  white-space: nowrap;
+}
+
+.quebra {
+  white-space: normal;
+  display: inline-block;
+  min-width: 220px;
 }
 
 :deep(.linha--abaixo) td {
