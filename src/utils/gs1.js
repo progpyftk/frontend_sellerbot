@@ -5,7 +5,7 @@ import { mensagemDeErro } from './erros'
 
 /**
  * Status de `Gs1Emissao` na ordem em que interessam ao usuário: primeiro o que pede ação.
- * `acao` marca os que a tela destaca e deixa resolver; o rótulo oficial vem do backend
+ * `destaque` marca os que a tela realça na lista de emissões; o rótulo oficial vem do backend
  * (`status_rotulo`), este é o curto do filtro.
  */
 export const STATUS_EMISSAO = [
