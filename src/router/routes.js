@@ -203,6 +203,12 @@ const routes = [
         component: () => import('pages/FiscalPage.vue')
       },
       {
+        // Tela EAN-GS1 (ticket GS1-19): abas `configuracao` e `emissoes` na URL.
+        path: 'ean-gs1/:aba?',
+        name: 'ean-gs1',
+        component: () => import('pages/EanGs1Page.vue')
+      },
+      {
         // Módulo Financeiro/Contábil com abas na URL (ticket FIN-14). O nome antigo
         // `financeiro-bancos` continua valendo como **redirect** para a aba de extratos: é o que
         // o menu usa, então nenhum link existente quebra.

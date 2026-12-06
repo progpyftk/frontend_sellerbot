@@ -256,6 +256,7 @@ const menuSections = [
     sectionIcon: "settings",
     items: [
       { label: "Custo dos Produtos", icon: "inventory_2",    route: "products" },
+      { label: "EAN-GS1",            icon: "qr_code_2",      route: "ean-gs1" },
       { label: "Minhas Contas",      icon: "mdi-store",      route: "accounts" },
       { label: "Saúde do Sistema",   icon: "monitor_heart",  route: "system-health" },
       { label: "Configurações",      icon: "mdi-cog",        route: "user-config" },
