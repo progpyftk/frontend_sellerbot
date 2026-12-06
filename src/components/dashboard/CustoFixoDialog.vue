@@ -29,6 +29,22 @@
                 </div>
               </div>
               <div class="cfd-valor">{{ it.vigente ? brl(it.vigente.valor_mensal) : '—' }}</div>
+              <!-- FIN-61: o dia em que o item sai do caixa na projeção diária; vazio = espalhado no mês -->
+              <q-input
+                v-if="it.vigente && !empresa"
+                :model-value="it.vigente.dia_vencimento ?? ''"
+                dense
+                outlined
+                type="number"
+                min="1"
+                max="31"
+                placeholder="—"
+                class="cfd-dia"
+                :aria-label="`Dia do vencimento de ${it.nome}`"
+                @change="(v) => salvarDia(it, v)"
+              >
+                <q-tooltip>Dia do vencimento (projeção de caixa). Vazio = espalhado no mês.</q-tooltip>
+              </q-input>
               <q-btn flat dense round size="sm" icon="edit" @click="abrirEdicao(it)"><q-tooltip>Novo valor a partir de uma data</q-tooltip></q-btn>
               <q-btn flat dense round size="sm" icon="history" :color="aberto[it.nome] ? 'primary' : 'grey-7'" @click="aberto[it.nome] = !aberto[it.nome]"><q-tooltip>Histórico</q-tooltip></q-btn>
               <q-btn v-if="it.vigente" flat dense round size="sm" icon="block" color="grey-7" @click="encerrar(it)"><q-tooltip>Encerrar (deixa de valer)</q-tooltip></q-btn>
@@ -175,6 +191,17 @@ function encerrar(it) {
   }).onOk((dia) => depois(() => FinanceiroService.encerrarCustoFixo({ nome: it.nome, ultimo_dia: dia, ...(empresa.value ? { cnpj_id: empresa.value } : {}) }), 'Item encerrado.'))
 }
 
+async function salvarDia(it, valor) {
+  const t = String(valor ?? '').trim()
+  const dia = t === '' ? null : Number(t)
+  if (dia !== null && (!Number.isInteger(dia) || dia < 1 || dia > 31)) {
+    $q.notify({ type: 'warning', message: 'Dia de 1 a 31, ou vazio para espalhar no mês.' }); return
+  }
+  if ((it.vigente.dia_vencimento ?? null) === dia) return
+  await depois(() => FinanceiroService.salvarDiaVencimentoCustoFixo(it.vigente.id, dia),
+    dia ? `Vence todo dia ${dia}.` : 'Espalhado no mês.')
+}
+
 function excluir(h) {
   $q.dialog({ title: 'Apagar registro', message: `Apagar ${brl(h.valor_mensal)} desde ${data(h.vigencia_de)}? O valor anterior volta a valer.`, cancel: true })
     .onOk(() => depois(() => FinanceiroService.excluirCustoFixo(h.id), 'Registro apagado.'))
@@ -191,6 +218,7 @@ function excluir(h) {
 .cfd-item { border-top: 1px solid #edf2f7; padding: 4px 0; }
 .cfd-item-row { display: flex; align-items: center; gap: 4px; }
 .cfd-nome { flex: 1; font-size: 13px; min-width: 0; }
+.cfd-dia { width: 64px; margin-right: 4px; }
 .cfd-valor { font-size: 13px; font-weight: 600; white-space: nowrap; margin-right: 4px; }
 .cfd-hist { padding: 2px 0 4px 12px; }
 .cfd-hist-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: #4a5568; }

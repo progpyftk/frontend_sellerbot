@@ -73,6 +73,15 @@ export const ABAS_FINANCEIRO = [
     disponivel: true,
   },
   {
+    id: 'caixa',
+    label: 'Caixa',
+    icone: 'savings',
+    onda: 'FIN-61',
+    endpoint: '/api/financeiro/projecao-caixa/',
+    descricao: 'Projeção do caixa dia a dia e mês a mês, alerta de estrangulamento, reserva e investimentos.',
+    disponivel: true,
+  },
+  {
     id: 'tributos',
     label: 'Tributos',
     icone: 'receipt_long',

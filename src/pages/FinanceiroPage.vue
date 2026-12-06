@@ -72,6 +72,10 @@
           <FinanceiroDfc />
         </q-tab-panel>
 
+        <q-tab-panel name="caixa" class="q-pa-none">
+          <FinanceiroCaixa />
+        </q-tab-panel>
+
         <q-tab-panel name="tributos" class="q-pa-none">
           <FinanceiroTributos />
         </q-tab-panel>
@@ -133,6 +137,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import BancosExtratosPage from 'pages/BancosExtratosPage.vue'
 import FinanceiroBalanco from 'src/components/financeiro/FinanceiroBalanco.vue'
+import FinanceiroCaixa from 'src/components/financeiro/FinanceiroCaixa.vue'
 import FinanceiroCenarios from 'src/components/financeiro/FinanceiroCenarios.vue'
 import FinanceiroConciliacao from 'src/components/financeiro/FinanceiroConciliacao.vue'
 import FinanceiroDespesas from 'src/components/financeiro/FinanceiroDespesas.vue'

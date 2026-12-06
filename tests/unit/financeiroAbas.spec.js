@@ -33,6 +33,7 @@ describe('ABAS_FINANCEIRO', () => {
       'dre',
       'balanco',
       'dfc',
+      'caixa',
       'tributos',
       'cenarios',
       'conciliacao',

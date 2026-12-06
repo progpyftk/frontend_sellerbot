@@ -43,6 +43,10 @@ export default {
   encerrarCustoFixo(payload) {
     return api.post("/api/financeiro/custos-fixos/encerrar/", payload);
   },
+  /** FIN-61: dia em que o item sai do caixa (1–31, ou `null` = espalhado no mês); vale para o item inteiro. */
+  salvarDiaVencimentoCustoFixo(id, dia) {
+    return api.patch(`/api/financeiro/custos-fixos/${id}/`, { dia_vencimento: dia });
+  },
   /** Apaga um registro lançado errado; o valor anterior volta a valer. */
   excluirCustoFixo(id) {
     return api.delete(`/api/financeiro/custos-fixos/${id}/`);
