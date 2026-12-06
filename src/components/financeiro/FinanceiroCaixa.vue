@@ -100,7 +100,10 @@
         Ainda não há mês fechado com venda para medir a margem realizada; a projeção mostra só a meta.
       </SbInfoCallout>
 
-      <!-- 2. Caixa dia a dia (90 dias) -->
+      <!-- 2. Realizado × projetado (FIN-62): os extratos dia a dia emendados na projeção -->
+      <CaixaRealizado ref="realizadoRef" :projecao="payload" :cenario-id="cenarioId" />
+
+      <!-- 3. Caixa dia a dia (90 dias) -->
       <SbCard class="q-mb-md" title="Saldo projetado dia a dia" :eyebrow="`próximos ${diario.length} dias`">
         <GraficoSaldo :dados="seriesDia" rotulo="Saldo projetado nos próximos 90 dias, por cenário" />
         <div class="row items-center q-mt-md q-mb-sm">
@@ -132,7 +135,7 @@
         </SbTabela>
       </SbCard>
 
-      <!-- 3. Caixa mês a mês até o fim do horizonte -->
+      <!-- 4. Caixa mês a mês até o fim do horizonte -->
       <SbCard class="q-mb-md" title="Saldo projetado mês a mês" :eyebrow="`até ${rotuloMes(payload.ate?.slice(0, 7))}`">
         <GraficoSaldo :dados="seriesMes" rotulo="Saldo projetado no fim de cada mês, por cenário" />
         <div class="sb-eyebrow q-mt-md q-mb-sm">Sobra, reserva e sócios · {{ rotuloCenario }}</div>
@@ -171,7 +174,7 @@
         </SbTabela>
       </SbCard>
 
-      <!-- 4. Margem realizada × meta e resultado × caixa -->
+      <!-- 5. Margem realizada × meta e resultado × caixa -->
       <SbCard class="q-mb-md" title="Resultado × caixa" eyebrow="últimos meses · margem realizada × meta">
         <p class="text-caption text-grey-7 q-mb-sm">
           O resultado pode sobrar e o caixa cair: a coluna “Diferença” mostra quanto da sobra do resultado não virou
@@ -205,7 +208,7 @@
       </SbCard>
 
       <div class="row q-col-gutter-md">
-        <!-- 5. Investimentos planejados (editáveis pelo usuário) -->
+        <!-- 6. Investimentos planejados (editáveis pelo usuário) -->
         <div class="col-12">
           <SbCard title="Investimentos planejados" eyebrow="comprados quando a reserva cobre o pacote inteiro">
             <div class="row items-center q-mb-sm">
@@ -311,7 +314,7 @@
           </SbCard>
         </div>
 
-        <!-- 6. Vencimento das despesas fixas (editável) e saldo por conta -->
+        <!-- 7. Vencimento das despesas fixas (editável) e saldo por conta -->
         <div class="col-12 col-md-7">
           <SbCard title="Vencimento das despesas fixas" eyebrow="sem dia = espalhado no mês">
             <SbTabela
@@ -426,6 +429,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 
+import CaixaRealizado from 'src/components/financeiro/caixa/CaixaRealizado.vue'
 import GraficoSaldo from 'src/components/financeiro/caixa/GraficoSaldo.vue'
 import SbBadge from 'src/components/common/SbBadge.vue'
 import SbCard from 'src/components/common/SbCard.vue'
@@ -544,6 +548,8 @@ const politica = reactive({ saldo_minimo: '', pct_reserva: '', meta_mc: '', limi
 const mostrarNovo = ref(false)
 const erroNovo = ref('')
 const novo = reactive({ nome: '', valor: '', meses_para_vender: 4, ordem: 0 })
+
+const realizadoRef = ref(null)
 
 const mostrarRemover = ref(false)
 const removerAlvo = ref(null)
@@ -742,7 +748,8 @@ async function salvarDia(linha, valor) {
   } catch (e) {
     throw comMensagem(e)
   }
-  await reprojetar()
+  // o dia muda o esperado e a marca de vencimento sem saída do realizado (FIN-62)
+  await Promise.all([reprojetar(), realizadoRef.value?.carregar()])
 }
 
 onMounted(carregar)

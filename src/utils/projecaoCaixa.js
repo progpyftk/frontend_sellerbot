@@ -201,3 +201,95 @@ export function previsaoDosInvestimentos(cenario) {
   }
   return previsao
 }
+
+// ---------------------------------------------------------------------------------------------------
+// FIN-62: caixa diário realizado × projetado (`GET /api/financeiro/projecao-caixa/realizado/`)
+// ---------------------------------------------------------------------------------------------------
+
+/** As marcas de inconsistência que o backend devolve, com rótulo e cor para a tela. */
+export const MARCAS = {
+  abaixo_do_minimo: { rotulo: 'Abaixo do mínimo', variante: 'red', icone: 'warning' },
+  vencimento_sem_saida: { rotulo: 'Vencimento sem saída', variante: 'amber', icone: 'event_busy' },
+  saida_sem_previsao: { rotulo: 'Saída sem previsão', variante: 'amber', icone: 'call_made' },
+  transferencia_desbalanceada: { rotulo: 'Transferência não fecha', variante: 'indigo', icone: 'sync_problem' },
+  sem_classificacao: { rotulo: 'Sem classificação', variante: 'slate', icone: 'help_outline' },
+}
+
+export function marca(tipo) {
+  return MARCAS[tipo] || { rotulo: tipo, variante: 'slate', icone: 'flag' }
+}
+
+/** As marcas do resumo, na ordem de gravidade, só as que aconteceram. */
+export function marcasDoResumo(resumo = {}) {
+  const contagem = resumo?.por_marca || {}
+  return Object.keys(MARCAS)
+    .filter((tipo) => contagem[tipo])
+    .map((tipo) => ({ tipo, ...MARCAS[tipo], dias: contagem[tipo] }))
+}
+
+/** Dias do realizado para a tabela: mais recentes primeiro; filtro opcional por marca. */
+export function diasDoRealizado(realizado = {}, { soComMarca = false, tipo = null } = {}) {
+  return [...(realizado?.dias || [])]
+    .filter((d) => (soComMarca ? d.marcas?.length : true))
+    .filter((d) => (tipo ? d.marcas?.some((m) => m.tipo === tipo) : true))
+    .reverse()
+}
+
+/**
+ * Uma série só, do passado ao futuro: o realizado e o esperado pelo modelo nos dias que passaram, a
+ * projeção do cenário nos próximos dias (emendada no saldo realizado de hoje) e o mínimo da política.
+ * `null` marca onde a série não existe — o gráfico não liga o que não aconteceu.
+ */
+export function serieRealizadoProjetado(realizado = {}, projecao = {}, cenarioId = 'meta') {
+  const passado = realizado?.dias || []
+  const futuro = projecao?.cenarios?.[cenarioId]?.diario || []
+  const minimo = Number(realizado?.politica?.saldo_minimo ?? projecao?.politica?.saldo_minimo ?? 0)
+  const num = (v) => (v === null || v === undefined ? null : Number(v))
+  // A projeção parte do saldo que ela mesma usou (`saldo.total`); se ele não bate com o realizado de hoje, o salto
+  // aparece no gráfico — e `saltoEntreRealizadoEProjecao` diz de quanto.
+  const pontoDeHoje = num(projecao?.saldo?.total ?? (passado.length ? passado[passado.length - 1].saldo : null))
+
+  const rotulos = [...passado.map((d) => rotuloDia(d.data)), ...futuro.map((d) => rotuloDia(d.data))]
+  const vazioFuturo = futuro.map(() => null)
+  const vazioPassado = passado.map(() => null)
+  return {
+    rotulos,
+    hoje: passado.length - 1,
+    series: [
+      { id: 'realizado', rotulo: 'Saldo realizado', cor: '#0f766e', valores: [...passado.map((d) => num(d.saldo)), ...vazioFuturo] },
+      {
+        id: 'esperado',
+        rotulo: 'Esperado pelo modelo',
+        cor: '#9ca3af',
+        tracejado: [3, 3],
+        valores: [...passado.map((d) => num(d.saldo_esperado)), ...vazioFuturo],
+      },
+      {
+        id: 'projetado',
+        rotulo: `Projetado — ${CENARIOS[cenarioId]?.rotulo || cenarioId}`,
+        cor: '#a51e55',
+        tracejado: [6, 4],
+        valores: [...vazioPassado.slice(0, -1), pontoDeHoje, ...futuro.map((d) => num(d.saldo))].slice(0, rotulos.length),
+      },
+    ],
+    minimo: rotulos.map(() => minimo),
+  }
+}
+
+/**
+ * Diferença entre o saldo de hoje reconstruído dos extratos e o saldo das contas que a projeção usa. Diferente de
+ * zero é inconsistência: extrato atrasado, movimento depois do saldo informado ou conta sem saldo.
+ */
+export function saltoEntreRealizadoEProjecao(realizado = {}, projecao = {}) {
+  const dias = realizado?.dias || []
+  const real = dias.length ? dias[dias.length - 1].saldo : null
+  const proj = projecao?.saldo?.total
+  if (real === null || real === undefined || proj === null || proj === undefined) return null
+  const diferenca = Math.round((Number(real) - Number(proj)) * 100) / 100
+  return Math.abs(diferenca) > 1 ? { realizado: Number(real), projecao: Number(proj), diferenca } : null
+}
+
+/** Contas com extrato atrasado — o realizado delas pode estar incompleto. */
+export function contasDesatualizadas(realizado = {}) {
+  return (realizado?.contas || []).filter((c) => c.desatualizada)
+}

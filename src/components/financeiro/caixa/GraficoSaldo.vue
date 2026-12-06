@@ -23,7 +23,7 @@ import {
 Chart.register(LineController, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Legend, Filler)
 
 const props = defineProps({
-  /** `{ rotulos: [], series: [{ id, rotulo, valores }], minimo: [] }` */
+  /** `{ rotulos: [], series: [{ id, rotulo, valores, cor?, tracejado? }], minimo: [] }` — `null` em `valores` é buraco. */
   dados: { type: Object, required: true },
   rotulo: { type: String, default: 'Saldo projetado' },
   altura: { type: String, default: '280px' },
@@ -48,8 +48,10 @@ function config() {
         ...series.map((s) => ({
           label: s.rotulo,
           data: s.valores,
-          borderColor: CORES[s.id] || '#0f766e',
-          backgroundColor: CORES[s.id] || '#0f766e',
+          borderColor: s.cor || CORES[s.id] || '#0f766e',
+          backgroundColor: s.cor || CORES[s.id] || '#0f766e',
+          borderDash: s.tracejado || [],
+          spanGaps: false,
           borderWidth: 2,
           pointRadius: 0,
           pointHitRadius: 6,
@@ -73,7 +75,10 @@ function config() {
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
-        tooltip: { callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${brl(ctx.parsed.y)}` } },
+        tooltip: {
+          filter: (item) => item.parsed.y !== null,
+          callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${brl(ctx.parsed.y)}` },
+        },
       },
       scales: {
         x: { grid: { display: false }, ticks: { font: { size: 10 }, color: '#6b7280', maxTicksLimit: 14 } },

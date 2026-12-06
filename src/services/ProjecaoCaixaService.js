@@ -5,6 +5,7 @@ import { api } from "src/boot/axios";
  *
  * - `GET  projecao-caixa/?gmv_base=` — saldo de hoje, alerta, cenários meta/realizado (diário 90 dias e
  *   mensal até o fim do horizonte), margem realizada × meta e resultado × caixa;
+ * - `GET  projecao-caixa/realizado/?dias=60` — o caixa diário dos extratos ao lado do esperado (FIN-62);
  * - `GET|PUT projecao-caixa/politica/` — saldo mínimo, % da reserva, meta de MC, limite da divisão igual;
  * - `GET|POST projecao-caixa/investimentos/` e `PATCH|DELETE projecao-caixa/investimentos/<id>/`;
  *
@@ -16,6 +17,11 @@ const BASE = "/api/financeiro/projecao-caixa/";
 export default {
   getProjecao(params = {}) {
     return api.get(BASE, { params });
+  },
+
+  /** FIN-62: caixa diário realizado × esperado pelo modelo, com as marcas de inconsistência (`dias` 7–180). */
+  getRealizado(params = {}) {
+    return api.get(`${BASE}realizado/`, { params });
   },
 
   getPolitica() {
