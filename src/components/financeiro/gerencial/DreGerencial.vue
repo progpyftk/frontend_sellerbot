@@ -35,7 +35,7 @@
         <template #celula-rotulo="{ linha: l }">
           {{ l.rotulo }}
           <q-icon v-if="l.editavel" name="edit" size="12px" color="grey-6" class="q-ml-xs">
-            <q-tooltip>Linha do dono: clique no mês para digitar</q-tooltip>
+            <q-tooltip>{{ ajudaDaLinha(l.linha).tooltip }}</q-tooltip>
           </q-icon>
         </template>
         <template v-for="m in meses" :key="m" #[`celula-m${m}`]="{ linha: l }">
@@ -47,8 +47,10 @@
               buttons label-set="Gravar" label-cancel="Cancelar" :validate="(v) => valorDigitadoDoDre(v) !== null"
               @save="(v) => gravar(l, m, v)">
               <div class="text-caption q-mb-xs">{{ l.rotulo }} · {{ MESES[m - 1] }}/{{ ano }}</div>
-              <q-input v-model="scope.value" dense autofocus hint="Despesa: digite o valor (entra negativo)"
+              <q-input v-model="scope.value" dense autofocus :hint="ajudaDaLinha(l.linha).hint"
                 @keyup.enter="scope.set" />
+              <q-btn flat dense size="sm" color="grey-8" icon="backspace" :label="ajudaDaLinha(l.linha).limpar"
+                class="q-mt-sm" @click="limpar(l, m); scope.cancel()" />
             </q-popup-edit>
           </div>
         </template>
@@ -85,6 +87,7 @@ import {
   numeroPlanilha,
   pctPlanilha,
   valorDigitadoDoDre,
+  ajudaDaLinha,
 } from 'src/utils/gerencial'
 
 const EMPRESAS = [
@@ -134,6 +137,16 @@ async function gravar(linha, mes, texto) {
     await carregar()
   } catch (e) {
     $q.notify({ type: 'negative', message: mensagemDeErro(e, 'Não foi possível gravar o valor.') })
+  }
+}
+
+async function limpar(linha, mes) {
+  try {
+    await GerencialService.gravarValorDre({ ano: ano.value, mes, linha: linha.linha, valor: null })
+    $q.notify({ type: 'positive', message: `${linha.rotulo} · ${MESES[mes - 1]} apagado` })
+    await carregar()
+  } catch (e) {
+    $q.notify({ type: 'negative', message: mensagemDeErro(e, 'Não foi possível apagar o valor.') })
   }
 }
 

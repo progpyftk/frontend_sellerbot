@@ -120,3 +120,12 @@ describe('situação da conferência', () => {
     expect(situacaoDoBanco(conf, 3)).toBeNull();
   });
 });
+
+describe('ajudaDaLinha (FDD-5)', () => {
+  it('imposto pago volta à estimativa; despesa do dono é apagada', async () => {
+    const { ajudaDaLinha } = await import('src/utils/gerencial');
+    expect(ajudaDaLinha(24).limpar).toBe('Voltar à estimativa');
+    expect(ajudaDaLinha(23).hint).toMatch(/DAS/);
+    expect(ajudaDaLinha(64).limpar).toBe('Apagar valor');
+  });
+});

@@ -123,6 +123,25 @@ export function valorDigitadoDoDre(texto) {
   return -Math.abs(n);
 }
 
+/** Linhas de imposto pago (DAS de cada empresa): o SellerBot estima, o dono digita o que pagou (FDD-5). */
+export const LINHAS_IMPOSTO_PAGO = [23, 24];
+
+/** Textos da edição de uma linha digitável do DRE: imposto pago ou despesa do dono. */
+export function ajudaDaLinha(linha) {
+  if (LINHAS_IMPOSTO_PAGO.includes(linha)) {
+    return {
+      tooltip: 'Imposto pago: digite o DAS pago no mês (vence a estimativa do SellerBot)',
+      hint: 'DAS pago: digite o valor (entra negativo)',
+      limpar: 'Voltar à estimativa',
+    };
+  }
+  return {
+    tooltip: 'Digitado por você: clique no mês para digitar (a rotina leva para a planilha)',
+    hint: 'Despesa: digite o valor (entra negativo)',
+    limpar: 'Apagar valor',
+  };
+}
+
 /** As colunas da `SbTabela` no leiaute da planilha: rótulo, um mês por coluna e o total do ano. */
 export function colunasPlanilha(meses, titulo) {
   return [
