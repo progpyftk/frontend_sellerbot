@@ -91,6 +91,13 @@ export function saldoDoBancoPorMes(conferencia) {
   return saida;
 }
 
+/** A situação da conferência no fim do mês: `ok`, `data` (fim de semana: o banco liquida no dia útil seguinte) ou `investigar`. */
+export function situacaoDoBanco(conferencia, mes) {
+  const c = (conferencia || []).find((x) => Number(x.data.slice(5, 7)) === mes
+    && Number(x.data.slice(8, 10)) === new Date(Number(x.data.slice(0, 4)), mes, 0).getDate());
+  return c ? c.situacao : null;
+}
+
 /** Diferença entre o saldo final do fluxo e o do banco no mês (centavos tolerados). */
 export function diferencaDoBanco(payload, mes) {
   const banco = saldoDoBancoPorMes(payload?.conferencia)[mes];

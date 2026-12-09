@@ -110,3 +110,13 @@ describe('tabela da planilha na SbTabela', () => {
     expect([l.m1, l.m2, l.m3]).toEqual([10, -5, null]);
   });
 });
+
+import { situacaoDoBanco } from 'src/utils/gerencial';
+
+describe('situação da conferência', () => {
+  it('diferença de fim de semana é só data; fora do fim do mês não conta', () => {
+    const conf = [{ data: '2026-01-31', situacao: 'data' }, { data: '2026-03-30', situacao: 'ok' }];
+    expect(situacaoDoBanco(conf, 1)).toBe('data');
+    expect(situacaoDoBanco(conf, 3)).toBeNull();
+  });
+});

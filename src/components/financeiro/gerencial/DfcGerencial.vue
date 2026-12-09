@@ -35,8 +35,15 @@
             <div class="valor" :class="{ negativo: l.meses[m] < 0, clicavel: l.clicavel && l.meses[m] }" data-sem-clique
               @click="l.clicavel && l.meses[m] && abrirCelula(l, m)">
               {{ numeroPlanilha(l.meses[m]) }}
-              <q-icon v-if="l.conferencia && diferencaDoBanco(payload, m)" name="error" color="negative" size="14px">
-                <q-tooltip>Fluxo − banco: {{ numeroPlanilha(diferencaDoBanco(payload, m)) }}</q-tooltip>
+              <q-icon v-if="l.conferencia && diferencaDoBanco(payload, m)"
+                :name="situacaoDoBanco(payload.conferencia, m) === 'data' ? 'schedule' : 'error'"
+                :color="situacaoDoBanco(payload.conferencia, m) === 'data' ? 'grey-6' : 'negative'" size="14px">
+                <q-tooltip>
+                  Fluxo − banco: {{ numeroPlanilha(diferencaDoBanco(payload, m)) }}.
+                  {{ situacaoDoBanco(payload.conferencia, m) === 'data'
+                    ? 'Mês fechou no fim de semana: o banco liquida no dia útil seguinte e a diferença some no mês seguinte.'
+                    : 'Diferença em dia útil: o extrato está incompleto, investigar.' }}
+                </q-tooltip>
               </q-icon>
             </div>
           </template>
@@ -118,6 +125,7 @@ import {
   mesesVisiveis,
   numeroPlanilha,
   opcoesDeLinha,
+  situacaoDoBanco,
 } from 'src/utils/gerencial'
 
 const COLUNAS_LANCAMENTOS = [
