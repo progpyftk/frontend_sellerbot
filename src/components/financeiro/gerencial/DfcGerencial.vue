@@ -211,7 +211,11 @@ onMounted(async () => {
   const [v, c, f] = await Promise.allSettled([
     GerencialService.visoes(), GerencialService.linhasDoFluxo(), GerencialService.fechamentos(),
   ])
-  if (v.status === 'fulfilled') visoes.value = v.value.data
+  if (v.status === 'fulfilled') {
+    visoes.value = v.value.data
+    // quem enxerga só parte das empresas do dono não tem a visão Global (FDD-4)
+    if (visoes.value.length && !visoes.value.some((x) => x.id === visao.value)) visao.value = visoes.value[0].id
+  }
   if (c.status === 'fulfilled') catalogo.value = c.value.data
   if (f.status === 'fulfilled') fechamentos.value = f.value.data
   await carregar()

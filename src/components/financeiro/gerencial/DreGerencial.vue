@@ -3,7 +3,7 @@
     <div class="row items-center q-col-gutter-sm q-mb-md">
       <div class="col-auto">
         <q-btn-toggle v-model="empresa" no-caps unelevated toggle-color="primary" color="white" text-color="grey-8"
-          :options="EMPRESAS" @update:model-value="carregar" />
+          :options="opcoesEmpresa" @update:model-value="carregar" />
       </div>
       <div class="col-auto">
         <q-select v-model="ano" dense outlined bg-color="white" :options="anos" label="Ano" style="min-width: 100px"
@@ -104,6 +104,9 @@ const hoje = new Date().getFullYear()
 const anos = [hoje - 1, hoje, hoje + 1]
 const ano = ref(hoje)
 const empresa = ref('global')
+// as visões que o login enxerga (o backend devolve; contador de uma empresa só não tem a Global, FDD-4)
+const permitidas = ref(null)
+const opcoesEmpresa = computed(() => EMPRESAS.filter((e) => !permitidas.value || permitidas.value.includes(e.value)))
 const mostrarPct = ref(false)
 const esconderZeradas = ref(true)
 const anoInteiro = ref(false)
@@ -122,7 +125,15 @@ async function carregar() {
   try {
     const { data } = await GerencialService.dre({ ano: ano.value, empresa: empresa.value })
     payload.value = data
+    permitidas.value = data.empresas || null
   } catch (e) {
+    const outras = e?.response?.status === 403 ? e.response.data?.empresas : null
+    if (outras?.length && !outras.includes(empresa.value)) {
+      permitidas.value = outras
+      empresa.value = outras[0]
+      loading.value = false
+      return carregar()
+    }
     erro.value = mensagemDeErro(e, 'Falha ao carregar o DRE gerencial.')
   } finally {
     loading.value = false
