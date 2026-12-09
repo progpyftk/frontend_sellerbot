@@ -196,12 +196,24 @@ async function abrirCelula(linha, mes) {
   }
 }
 
-async function corrigir(t, linha) {
+async function corrigir(t, linha, aplicar = false) {
   try {
-    const { data } = await GerencialService.corrigirLinha(t.id, linha)
+    const { data } = await GerencialService.corrigirLinha(t.id, linha, aplicar)
     Object.assign(t, { linha: data.linha, origem: data.origem })
-    $q.notify({ type: 'positive', message: linha === null ? 'Lançamento devolvido à regra' : 'Linha do lançamento corrigida' })
+    if (aplicar) {
+      $q.notify({ type: 'positive', message: `Linha aplicada a mais ${data.aplicadas} lançamento(s) de ${data.favorecido}` })
+    } else if (data.outros > 0) {
+      // FDD-8: os outros lançamentos do mesmo favorecido só mudariam na rodada seguinte; o dono decide agora
+      $q.notify({
+        type: 'positive', timeout: 12000,
+        message: `Linha corrigida. ${data.favorecido} tem mais ${data.outros} lançamento(s) neste ano em outra linha.`,
+        actions: [{ label: `Aplicar aos outros ${data.outros}`, color: 'white', handler: () => corrigir(t, linha, true) }],
+      })
+    } else {
+      $q.notify({ type: 'positive', message: linha === null ? 'Lançamento devolvido à regra' : 'Linha do lançamento corrigida' })
+    }
     await carregar()
+    if (aplicar && celula.aberta) await abrirCelula({ rotulo: celula.rotulo, codigo: celula.codigo }, celula.mes)
   } catch (e) {
     $q.notify({ type: 'negative', message: mensagemDeErro(e, 'Não foi possível corrigir a linha.') })
   }

@@ -113,14 +113,31 @@ export function opcoesDeLinha(catalogo) {
   return (catalogo || []).map((l) => ({ value: l.codigo, label: `${nomes[l.grupo] || l.grupo} · ${l.rotulo}` }));
 }
 
-/** O valor digitado pelo dono no DRE ("1.234,56", "-300") vira número, sempre como despesa (negativo). */
+/**
+ * O valor digitado pelo dono no DRE vira número. Despesa entra negativa ("3.670,00", "-300", "(1.000,50)");
+ * com "+" na frente é estorno e entra positivo (FDD-8). Aceita vírgula ou ponto decimal: com os dois, o último é o
+ * decimal; só ponto é milhar quando separa grupos de 3 ("1.234"), senão é decimal ("1234.56").
+ */
 export function valorDigitadoDoDre(texto) {
   if (texto === null || texto === undefined) return null;
-  const limpo = String(texto).trim().replace(/[R$\s()]/g, '').replace(/\./g, '').replace(',', '.');
+  const bruto = String(texto).trim();
+  const estorno = bruto.startsWith('+');
+  let limpo = bruto.replace(/[R$\s()+]/g, '');
   if (limpo === '' || limpo === '-') return 0;
+  const virgula = limpo.lastIndexOf(',');
+  const ponto = limpo.lastIndexOf('.');
+  if (virgula >= 0 && ponto >= 0) {
+    const decimal = virgula > ponto ? ',' : '.';
+    const milhar = decimal === ',' ? '.' : ',';
+    limpo = limpo.split(milhar).join('').replace(decimal, '.');
+  } else if (virgula >= 0) {
+    limpo = limpo.replace(/\./g, '').replace(',', '.');
+  } else if (ponto >= 0 && /^-?\d{1,3}(\.\d{3})+$/.test(limpo)) {
+    limpo = limpo.replace(/\./g, '');
+  }
   const n = Number(limpo);
   if (Number.isNaN(n)) return null;
-  return -Math.abs(n);
+  return estorno ? Math.abs(n) : -Math.abs(n);
 }
 
 /** Linhas de imposto pago (DAS de cada empresa): o SellerBot estima, o dono digita o que pagou (FDD-5). */
@@ -131,13 +148,13 @@ export function ajudaDaLinha(linha) {
   if (LINHAS_IMPOSTO_PAGO.includes(linha)) {
     return {
       tooltip: 'Imposto pago: digite o DAS pago no mês (vence a estimativa do SellerBot)',
-      hint: 'DAS pago: digite o valor (entra negativo)',
+      hint: 'DAS pago: digite o valor (entra negativo; + na frente = estorno)',
       limpar: 'Voltar à estimativa',
     };
   }
   return {
     tooltip: 'Digitado por você: clique no mês para digitar (a rotina leva para a planilha)',
-    hint: 'Despesa: digite o valor (entra negativo)',
+    hint: 'Despesa: digite o valor (entra negativo; + na frente = estorno)',
     limpar: 'Apagar valor',
   };
 }

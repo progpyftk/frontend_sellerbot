@@ -25,8 +25,8 @@ export default {
   transacoes(params) {
     return api.get(`${BASE}dfc/transacoes/`, { params });
   },
-  corrigirLinha(id, linha) {
-    return api.patch(`${BASE}dfc/transacoes/${id}/`, { linha });
+  corrigirLinha(id, linha, aplicarAoFavorecido = false) {
+    return api.patch(`${BASE}dfc/transacoes/${id}/`, { linha, aplicar_ao_favorecido: aplicarAoFavorecido });
   },
   dre(params) {
     return api.get(`${BASE}dre/`, { params });

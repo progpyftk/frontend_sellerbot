@@ -129,3 +129,15 @@ describe('ajudaDaLinha (FDD-5)', () => {
     expect(ajudaDaLinha(64).limpar).toBe('Apagar valor');
   });
 });
+
+describe('valorDigitadoDoDre (FDD-8)', () => {
+  it('ponto decimal, milhar e estorno', () => {
+    expect(valorDigitadoDoDre('1234.56')).toBe(-1234.56);
+    expect(valorDigitadoDoDre('1.234')).toBe(-1234);
+    expect(valorDigitadoDoDre('1.234.567')).toBe(-1234567);
+    expect(valorDigitadoDoDre('1,234.56')).toBe(-1234.56);
+    expect(valorDigitadoDoDre('1.234,56')).toBe(-1234.56);
+    expect(valorDigitadoDoDre('+250,00')).toBe(250);
+    expect(valorDigitadoDoDre('abc')).toBeNull();
+  });
+});
