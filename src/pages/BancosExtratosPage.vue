@@ -241,6 +241,13 @@ const ORIGENS_CLASSIFICACAO = {
     icon: "rule",
     ajuda: "Contraparte reconhecida automaticamente (concessionária, fornecedor ou transferência entre contas).",
   },
+  fluxo: {
+    label: "linha do fluxo",
+    color: "green-1",
+    textColor: "green-9",
+    icon: "account_tree",
+    ajuda: "Vem da linha do fluxo de caixa gerencial (ex.: fornecedor → compra de mercadoria). Se a linha mudar, a conta acompanha.",
+  },
   usuario: {
     label: "usuário",
     color: "amber-2",
