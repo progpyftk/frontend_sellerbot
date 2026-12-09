@@ -61,7 +61,12 @@
         </q-tab-panel>
 
         <q-tab-panel name="dre" class="q-pa-none">
-          <FinanceiroDre />
+          <div class="row q-mb-md">
+            <q-btn-toggle v-model="modoDre" no-caps unelevated dense toggle-color="primary" color="white" text-color="grey-8"
+              :options="MODOS_DEMONSTRATIVO" />
+          </div>
+          <DreGerencial v-if="modoDre === 'gerencial'" />
+          <FinanceiroDre v-else />
         </q-tab-panel>
 
         <q-tab-panel name="balanco" class="q-pa-none">
@@ -69,7 +74,12 @@
         </q-tab-panel>
 
         <q-tab-panel name="dfc" class="q-pa-none">
-          <FinanceiroDfc />
+          <div class="row q-mb-md">
+            <q-btn-toggle v-model="modoDfc" no-caps unelevated dense toggle-color="primary" color="white" text-color="grey-8"
+              :options="MODOS_DEMONSTRATIVO" />
+          </div>
+          <DfcGerencial v-if="modoDfc === 'gerencial'" />
+          <FinanceiroDfc v-else />
         </q-tab-panel>
 
         <q-tab-panel name="caixa" class="q-pa-none">
@@ -149,6 +159,8 @@ import FinanceiroMarketplace from 'src/components/financeiro/FinanceiroMarketpla
 import FinanceiroParametrosMargem from 'src/components/financeiro/FinanceiroParametrosMargem.vue'
 import FinanceiroTributos from 'src/components/financeiro/FinanceiroTributos.vue'
 import FinanceiroVisaoGeral from 'src/components/financeiro/FinanceiroVisaoGeral.vue'
+import DfcGerencial from 'src/components/financeiro/gerencial/DfcGerencial.vue'
+import DreGerencial from 'src/components/financeiro/gerencial/DreGerencial.vue'
 import SbCard from 'src/components/common/SbCard.vue'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 import SbPageHeader from 'src/components/common/SbPageHeader.vue'
@@ -160,6 +172,15 @@ const router = useRouter()
 
 const carregando = ref(false)
 const versao = ref(0)
+
+// DRE e DFC têm duas visões (FIN-64): a **gerencial**, no leiaute da planilha do dono (padrão — é a que ele
+// usa para decidir), e a **contábil**, do livro, por CNPJ.
+const MODOS_DEMONSTRATIVO = [
+  { label: 'Gerencial', value: 'gerencial', icon: 'table_view' },
+  { label: 'Contábil', value: 'contabil', icon: 'menu_book' },
+]
+const modoDre = ref('gerencial')
+const modoDfc = ref('gerencial')
 
 const aba = computed(() => abaValida(route.params.aba) || ABA_PADRAO)
 const abasPendentes = computed(() => ABAS_FINANCEIRO.filter((item) => !item.disponivel))

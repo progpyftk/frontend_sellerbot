@@ -51,7 +51,7 @@ export const ABAS_FINANCEIRO = [
     icone: 'stacked_line_chart',
     onda: 'FIN-14c',
     endpoint: '/api/financeiro/contabil/dre/',
-    descricao: 'Cascata contábil do período, com a margem de contribuição explícita.',
+    descricao: 'DRE gerencial (leiaute da planilha do dono, Global/Dose/Casa por mês) e a cascata contábil.',
     disponivel: true,
   },
   {
@@ -69,7 +69,7 @@ export const ABAS_FINANCEIRO = [
     icone: 'waterfall_chart',
     onda: 'FIN-14d',
     endpoint: '/api/financeiro/contabil/dfc/',
-    descricao: 'Fluxo de caixa indireto e direto lado a lado.',
+    descricao: 'Fluxo de caixa gerencial por conta, empresa e Global (leiaute da planilha) e o contábil indireto/direto.',
     disponivel: true,
   },
   {
