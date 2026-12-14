@@ -82,6 +82,15 @@ export const ABAS_FINANCEIRO = [
     disponivel: true,
   },
   {
+    id: 'estoque',
+    label: 'Estoque pago',
+    icone: 'inventory_2',
+    onda: 'INV-9',
+    endpoint: '/api/erps/inventario/pago-aberto/',
+    descricao: 'Estoque parado (galpão + Full) e quanto dele já foi pago ou está em aberto nos fornecedores, semana a semana.',
+    disponivel: true,
+  },
+  {
     id: 'tributos',
     label: 'Tributos',
     icone: 'receipt_long',

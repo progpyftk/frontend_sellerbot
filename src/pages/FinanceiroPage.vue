@@ -86,6 +86,10 @@
           <FinanceiroCaixa />
         </q-tab-panel>
 
+        <q-tab-panel name="estoque" class="q-pa-none">
+          <FinanceiroEstoquePago />
+        </q-tab-panel>
+
         <q-tab-panel name="tributos" class="q-pa-none">
           <FinanceiroTributos />
         </q-tab-panel>
@@ -153,6 +157,7 @@ import FinanceiroConciliacao from 'src/components/financeiro/FinanceiroConciliac
 import FinanceiroDespesas from 'src/components/financeiro/FinanceiroDespesas.vue'
 import FinanceiroDfc from 'src/components/financeiro/FinanceiroDfc.vue'
 import FinanceiroDre from 'src/components/financeiro/FinanceiroDre.vue'
+import FinanceiroEstoquePago from 'src/components/financeiro/FinanceiroEstoquePago.vue'
 import FinanceiroLivro from 'src/components/financeiro/FinanceiroLivro.vue'
 import FinanceiroMargem from 'src/components/financeiro/FinanceiroMargem.vue'
 import FinanceiroMarketplace from 'src/components/financeiro/FinanceiroMarketplace.vue'
