@@ -49,3 +49,40 @@ export function variacaoSemanal(quadro) {
     estoque: atual.estoque - anterior.estoque,
   };
 }
+
+// ── INV-10: detalhe por categoria, faixa do % pago e alertas ──
+
+/** `0,0% a 100,0%` quando o pior e o melhor caso diferem; só o % quando são iguais. */
+export function faixaPct(min, max) {
+  if (max === null || max === undefined || Math.abs(Number(max) - Number(min)) < 0.0005) return formatarPct(min);
+  return `${formatarPct(min)} a ${formatarPct(max)}`;
+}
+
+export const ROTULO_BLOCO = {
+  deposito: 'Galpão',
+  full_a_venda: 'Full à venda',
+  full_fora_venda: 'Full fora de venda',
+};
+
+export const SITUACAO_CONTA = {
+  a_vencer: { rotulo: 'A vencer', variante: 'sky' },
+  vencido_sem_banco: { rotulo: 'Vencida, sem pagamento no banco', variante: 'red' },
+  pago_sem_baixa: { rotulo: 'Paga no banco, sem baixa no Tiny', variante: 'amber' },
+};
+
+export const NIVEL_ALERTA = {
+  erro: { rotulo: 'Erro', variante: 'red', icone: 'error' },
+  aviso: { rotulo: 'Atenção', variante: 'amber', icone: 'warning' },
+  info: { rotulo: 'Info', variante: 'slate', icone: 'info' },
+};
+
+/** Soma das contas por situação (para o rodapé do detalhe). */
+export function totaisDasContas(contas) {
+  const t = { a_vencer: 0, vencido_sem_banco: 0, pago_sem_baixa: 0, total: 0 };
+  for (const c of contas ?? []) {
+    t[c.situacao] = (t[c.situacao] ?? 0) + Number(c.valor || 0);
+    t.total += Number(c.valor || 0);
+  }
+  for (const k of Object.keys(t)) t[k] = Math.round(t[k] * 100) / 100;
+  return t;
+}

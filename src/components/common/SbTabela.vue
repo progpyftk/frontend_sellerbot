@@ -313,6 +313,9 @@ function textoPadrao(linha, coluna) {
   const valor = valorDaChave(linha, coluna.chave)
   return valor === null || valor === undefined || valor === '' ? '—' : valor
 }
+
+// Quem usa a tabela pode abrir o detalhe de uma linha por fora (ex.: um alerta que aponta a linha).
+defineExpose({ abrirDetalhe, fecharDetalhe })
 </script>
 
 <style lang="scss" scoped>

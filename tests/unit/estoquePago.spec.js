@@ -49,3 +49,24 @@ describe('estoque pago (INV-9)', () => {
     expect(variacaoSemanal({ ...quadro, data: '2026-12-07' })).toBeNull()
   })
 })
+
+describe('INV-10: faixa do % pago e contas', () => {
+  it('mostra a faixa só quando pior e melhor caso diferem', async () => {
+    const { faixaPct } = await import('src/utils/estoquePago')
+    expect(faixaPct(0, 1)).toBe('0,0% a 100,0%')
+    expect(faixaPct(0.4101, 0.4897)).toBe('41,0% a 49,0%')
+    expect(faixaPct(1, 1)).toBe('100,0%')
+    expect(faixaPct(0.629, undefined)).toBe('62,9%')
+  })
+
+  it('soma as contas por situação', async () => {
+    const { totaisDasContas } = await import('src/utils/estoquePago')
+    const t = totaisDasContas([
+      { situacao: 'a_vencer', valor: 600.1 },
+      { situacao: 'vencido_sem_banco', valor: 5812.8 },
+      { situacao: 'a_vencer', valor: 0.2 },
+    ])
+    expect(t).toEqual({ a_vencer: 600.3, vencido_sem_banco: 5812.8, pago_sem_baixa: 0, total: 6413.1 })
+    expect(totaisDasContas(null).total).toBe(0)
+  })
+})
