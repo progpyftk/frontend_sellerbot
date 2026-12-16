@@ -115,6 +115,8 @@
 
         <q-space />
 
+        <ContasStatus v-if="currentUser" />
+
         <!-- User chip -->
         <div class="header-user-chip" v-if="currentUser">
           <q-btn-dropdown flat no-caps dense auto-close class="user-chip-btn">
@@ -171,6 +173,7 @@ import { ref, computed } from "vue"
 import { useStore } from "src/stores/store"
 import { useRoute, useRouter } from "vue-router"
 import { useQuasar } from "quasar"
+import ContasStatus from "src/components/common/ContasStatus.vue"
 import FeedbackFAB from "src/components/common/FeedbackFAB.vue"
 
 const store = useStore()
