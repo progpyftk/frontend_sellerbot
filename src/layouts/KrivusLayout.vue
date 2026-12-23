@@ -1,309 +1,184 @@
 <template>
-  <q-layout view="hHh lpR fFf" id="krivus-layout">
-
-    <!-- ══════════════════════════════════════════ SIDEBAR -->
-    <q-drawer v-model="drawer" side="left" :width="248" :breakpoint="768" class="sidebar" no-swipe-close>
-
-      <!-- Brand -->
-      <div class="sidebar-brand">
-        <div class="brand-mark">
-          <q-icon name="business_center" size="18px" />
-        </div>
-        <div>
-          <div class="brand-name">Krivus</div>
-          <div class="brand-sub">Sales Performance</div>
-        </div>
-      </div>
-
-      <div class="back-btn-wrap q-px-md q-pt-sm q-pb-xs">
-        <q-btn
-          flat no-caps label="Voltar ao SellerBot" icon="arrow_back"
-          class="full-width back-btn"
-          @click="$router.push('/app/dashboard')"
-        />
-      </div>
-
-      <!-- Busca rápida de clientes -->
-      <div class="q-px-md q-pt-sm q-pb-xs">
-        <q-select
-          v-model="searchSlug"
-          :options="filteredClientOptions"
-          dense outlined clearable
-          use-input hide-selected fill-input
-          input-debounce="0"
-          placeholder="Buscar cliente..."
-          class="client-search"
-          @filter="filterClients"
-          @update:model-value="onSelectClient"
-        >
-          <template #prepend><q-icon name="search" size="16px" color="grey-6" /></template>
-          <template #no-option>
-            <q-item><q-item-section class="text-grey-5 text-caption">Nenhum cliente encontrado.</q-item-section></q-item>
-          </template>
-        </q-select>
-      </div>
-
-      <!-- Nav scroll -->
-      <q-scroll-area class="sidebar-scroll">
-        <nav class="sidebar-nav">
-          <router-link to="/krivus" custom v-slot="{ isExactActive, navigate }">
-            <button :class="['nav-item', 'nav-item--top', isExactActive && 'nav-item--active']" @click="navigate">
-              <span class="nav-icon-wrap"><q-icon name="dashboard" size="16px" /></span>
-              <span class="nav-label">Visão Geral</span>
-            </button>
-          </router-link>
-
-          <router-link to="/krivus/pipeline" custom v-slot="{ isActive, navigate }">
-            <button :class="['nav-item', 'nav-item--top', isActive && 'nav-item--active']" @click="navigate">
-              <span class="nav-icon-wrap"><q-icon name="view_kanban" size="16px" /></span>
-              <span class="nav-label">Pipeline</span>
-            </button>
-          </router-link>
-
-          <router-link to="/krivus/cobrancas" custom v-slot="{ isActive, navigate }">
-            <button :class="['nav-item', 'nav-item--top', isActive && 'nav-item--active']" @click="navigate">
-              <span class="nav-icon-wrap"><q-icon name="payments" size="16px" /></span>
-              <span class="nav-label">Cobranças</span>
-            </button>
-          </router-link>
-
-          <router-link to="/krivus/templates" custom v-slot="{ isActive, navigate }">
-            <button :class="['nav-item', 'nav-item--top', isActive && 'nav-item--active']" @click="navigate">
-              <span class="nav-icon-wrap"><q-icon name="description" size="16px" /></span>
-              <span class="nav-label">Templates</span>
-            </button>
-          </router-link>
-
-          <router-link to="/krivus/alertas" custom v-slot="{ isActive, navigate }">
-            <button :class="['nav-item', 'nav-item--top', isActive && 'nav-item--active']" @click="navigate">
-              <span class="nav-icon-wrap"><q-icon name="notifications" size="16px" /></span>
-              <span class="nav-label">Alertas</span>
-              <span v-if="alertsCount > 0" class="nav-badge">{{ alertsCount }}</span>
-            </button>
-          </router-link>
-
-          <div class="nav-sep" />
-          <div class="nav-clients-label">Clientes recentes</div>
-
-          <router-link
-            v-for="c in clients.slice(0, 8)"
-            :key="c.slug"
-            :to="`/krivus/${c.slug}`"
-            custom
-            v-slot="{ isActive, navigate }"
-          >
-            <button :class="['nav-item', isActive && 'nav-item--active']" @click="navigate">
-              <span class="nav-icon-wrap nav-icon-wrap--dot"><span class="client-dot" :style="`background:${c.cor_hex}`" /></span>
-              <span class="nav-label">{{ c.nome }}</span>
-            </button>
-          </router-link>
-        </nav>
-      </q-scroll-area>
-
-      <!-- Footer user -->
-      <div class="sidebar-footer" v-if="currentUser">
-        <div class="sidebar-user">
-          <q-avatar size="32px" class="sidebar-avatar">
-            <img :src="currentUser.avatarUrl || defaultAvatar" />
-          </q-avatar>
-          <div class="sidebar-user-info">
-            <div class="sidebar-user-name">{{ currentUser.username }}</div>
-            <div class="sidebar-user-role">Equipe Krivus</div>
-          </div>
-        </div>
-      </div>
-
-    </q-drawer>
-
-    <!-- ══════════════════════════════════════════ HEADER (mobile toggle only) -->
-    <q-header v-if="$q.screen.lt.md" class="krivus-header">
+  <q-layout view="hHh LpR fFf" id="krivus-layout">
+    <q-header v-if="$q.screen.lt.md" class="kr-mobile">
       <q-toolbar>
-        <button class="menu-toggle" @click="drawer = !drawer">
-          <q-icon name="menu" size="20px" />
-        </button>
+        <q-btn flat round aria-label="Abrir menu" icon="menu" @click="drawer = !drawer" />
+        <router-link to="/krivus" aria-label="Krivus · Carteira"><KrivusLogo class="kr-logo" /></router-link>
         <q-space />
+        <q-btn flat round aria-label="Alertas" icon="notifications_none" to="/krivus/alertas">
+          <q-badge v-if="alerts?.total" floating color="primary">{{ alerts.total }}</q-badge>
+        </q-btn>
       </q-toolbar>
     </q-header>
-
-    <!-- Page content -->
+    <q-drawer v-model="drawer" :width="226" :breakpoint="1023" show-if-above class="kr-side">
+      <nav aria-label="Krivus" class="kr-nav">
+        <router-link class="kr-brand" to="/krivus" aria-label="Krivus · Carteira">
+          <KrivusLogo class="kr-logo" />
+        </router-link>
+        <router-link v-for="item in menu" :key="item.name" :to="item.name === 'krivus-overview' && route.name === 'krivus-client' ? portfolioRoute : { name: item.name }"
+          class="kr-item" :class="{ selected: route.name === item.name || (item.name === 'krivus-overview' && route.name === 'krivus-pipeline') }">
+          <q-icon :name="item.icon" size="20px" />{{ item.label }}
+          <q-badge v-if="item.name === 'krivus-alerts' && alerts?.total" rounded color="primary" class="q-ml-auto">
+            {{ alerts.total }}
+          </q-badge>
+        </router-link>
+        <div class="kr-side-title">Clientes</div>
+        <q-input v-model="search" dense dark outlined clearable placeholder="Buscar cliente" aria-label="Buscar cliente"
+          class="q-mb-sm" @keydown.enter.prevent="openFirst">
+          <template #prepend><q-icon name="search" size="18px" /></template>
+        </q-input>
+        <div class="kr-scroll">
+          <router-link v-for="client in matches" :key="client.id" :to="{ name: 'krivus-client', params: { slug: client.slug } }"
+            class="kr-item" :class="{ selected: client.slug === route.params.slug }">
+            <span class="kr-initials" :class="{ green: client.fase === 'acompanhamento' }">{{ client.nome.slice(0, 2).toUpperCase() }}</span>
+            <span>{{ client.nome }}</span>
+          </router-link>
+          <button v-if="failed" class="kr-retry" @click="loadClients">Recarregar clientes</button>
+          <small v-else-if="!matches.length && !loading">Nenhum cliente encontrado.</small>
+        </div>
+        <div class="kr-footer">
+          <strong>{{ store.currentUser?.username || 'Equipe Krivus' }}</strong>
+          <router-link to="/app/dashboard"><q-icon name="arrow_back" /> Voltar ao SellerBot</router-link>
+        </div>
+      </nav>
+    </q-drawer>
     <q-page-container>
+      <div v-if="$q.screen.gt.sm" class="kr-top">
+        <router-link :to="portfolioRoute">Carteira</router-link>
+        <template v-if="pageName"><span>/</span><strong>{{ pageName }}</strong></template>
+        <small class="q-ml-auto">Equipe Krivus</small>
+      </div>
       <router-view />
     </q-page-container>
-
     <FeedbackFAB />
-
   </q-layout>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { useQuasar } from 'quasar'
+import { computed, provide, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'src/stores/store'
 import KrivusService from 'src/services/KrivusService'
+import KrivusLogo from 'src/components/landing/KrivusLogo.vue'
 import FeedbackFAB from 'src/components/common/FeedbackFAB.vue'
 
+const route = useRoute()
 const router = useRouter()
-const $q = useQuasar()
 const store = useStore()
-const currentUser = computed(() => store.currentUser)
-const defaultAvatar = 'https://cdn.quasar.dev/img/boy-avatar.png'
-
-const drawer = ref($q.screen.gt.sm)
+const menu = [
+  { name: 'krivus-overview', label: 'Carteira', icon: 'grid_view' },
+  { name: 'krivus-alerts', label: 'Alertas', icon: 'notifications_none' },
+  { name: 'krivus-billing', label: 'Cobranças', icon: 'payments' },
+  { name: 'krivus-templates', label: 'Modelos', icon: 'description' },
+]
+const drawer = ref(false)
+const search = ref('')
 const clients = ref([])
-const filteredClientOptions = ref([])
-const searchSlug = ref(null)
-const alertsCount = ref(0)
+const alerts = ref(null)
+const loadingAlerts = ref(false)
+const loading = ref(true)
+const failed = ref(false)
+const portfolioRoute = ref('/krivus')
 
-async function loadClients() {
-  try {
-    const res = await KrivusService.getClients()
-    clients.value = res.data
-  } catch {
-    // silently fail — layout still renders
-  }
-}
-
-async function loadAlertsCount() {
-  try {
-    const res = await KrivusService.getAlerts()
-    alertsCount.value = res.data.total
-  } catch {
-    // silently fail
-  }
-}
-
-function filterClients(val, update) {
-  update(() => {
-    const needle = (val || '').toLowerCase()
-    filteredClientOptions.value = clients.value
-      .filter((c) => c.nome.toLowerCase().includes(needle))
-      .map((c) => ({ label: c.nome, value: c.slug }))
-  })
-}
-
-function onSelectClient(slug) {
-  if (!slug) return
-  router.push(`/krivus/${slug}`)
-  searchSlug.value = null
-}
-
-onMounted(() => {
-  loadClients()
-  loadAlertsCount()
+const matches = computed(() => clients.value.filter(c => c.nome.toLowerCase().includes((search.value || '').toLowerCase())))
+const pageName = computed(() => {
+  if (route.name === 'krivus-client') return clients.value.find(c => c.slug === route.params.slug)?.nome
+  if (route.name === 'krivus-pipeline') return 'Quadro'
+  return menu.slice(1).find(item => item.name === route.name)?.label
 })
+
+function openFirst() {
+  if (matches.value.length) router.push({ name: 'krivus-client', params: { slug: matches.value[0].slug } })
+}
+
+let request = 0
+async function loadClients() {
+  const current = ++request
+  loading.value = true
+  failed.value = false
+  try {
+    const { data } = await KrivusService.getClients()
+    if (request === current) clients.value = data
+  } catch {
+    if (request === current) failed.value = true
+  } finally {
+    if (request === current) loading.value = false
+  }
+}
+
+async function loadAlerts() {
+  if (loadingAlerts.value) return
+  loadingAlerts.value = true
+  try {
+    alerts.value = (await KrivusService.getAlerts()).data
+  } catch {
+    alerts.value = null
+  } finally {
+    loadingAlerts.value = false
+  }
+}
+
+provide('krivus-portfolio', { clients, alerts, loading, loadingAlerts, failed, loadClients, loadAlerts })
+watch(() => route.fullPath, () => {
+  if (['krivus-overview', 'krivus-pipeline'].includes(route.name)) portfolioRoute.value = route.fullPath
+}, { immediate: true })
+watch(() => route.name, (name, previous) => {
+  search.value = ''
+  if (!previous || previous === 'krivus-client') loadClients()
+  if (!previous || name === 'krivus-alerts' || ['krivus-client', 'krivus-billing'].includes(previous)) loadAlerts()
+}, { immediate: true })
 </script>
 
-<style lang="scss" scoped>
-@import 'src/css/tokens.scss';
-
+<style lang="scss">
 #krivus-layout {
-  background: #edf4f7;
-}
-
-/* ── Sidebar (mesmo padrão visual do MainLayout) ── */
-:deep(.sidebar) {
-  background: #ffffff !important;
-  border-right: 1px solid #b8cbd6 !important;
-}
-
-.sidebar-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 16px 14px;
-  position: relative;
-}
-.sidebar-brand::after {
-  content: '';
-  position: absolute;
-  bottom: 0; left: 16px; right: 16px;
-  height: 1px;
-  background: #dfe9ef;
-}
-
-.brand-mark {
-  width: 38px; height: 38px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #a51e55, #b1547b);
-  display: flex; align-items: center; justify-content: center;
-  color: #fff; flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(165,30,85, 0.30);
-}
-
-.brand-name { font-size: 16px; font-weight: 800; color: #101e2b; letter-spacing: -0.4px; line-height: 1; }
-.brand-sub { font-size: 10px; color: #6b8498; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 4px; }
-
-.back-btn { font-size: 12px !important; font-weight: 600 !important; color: #4c6272 !important; justify-content: flex-start !important; }
-.back-btn:hover { color: #7f1642 !important; }
-
-.client-search {
-  :deep(.q-field__control) { border-radius: 8px; }
-}
-
-.sidebar-scroll { height: calc(100% - 220px); }
-.sidebar-nav { padding: 8px 10px; }
-
-.nav-sep { height: 1px; background: #dfe9ef; margin: 10px 4px; }
-.nav-clients-label {
-  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
-  color: #6b8498; padding: 6px 10px 4px;
-}
-
-.nav-item {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 8px 10px; border-radius: 8px; border: none;
-  background: transparent; cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
-  text-align: left; margin: 1px 0; position: relative;
-}
-.nav-item:hover:not(.nav-item--active) { background: #edf4f7; }
-.nav-item--active { background: #fdf2f7; color: #7f1642; }
-.nav-item--active::before {
-  content: ''; position: absolute; left: -11px; top: 50%; transform: translateY(-50%);
-  width: 3px; height: 60%; border-radius: 0 3px 3px 0; background: #a51e55;
-}
-.nav-item--top { margin-bottom: 2px; }
-
-.nav-icon-wrap {
-  width: 28px; height: 28px; border-radius: 7px;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  background: #dfe9ef; color: #4c6272;
-  transition: background 150ms ease, color 150ms ease;
-}
-.nav-icon-wrap--dot { background: transparent; }
-.client-dot { width: 10px; height: 10px; border-radius: 50%; display: block; }
-
-.nav-item--active .nav-icon-wrap { background: #fbe0ec; color: #a51e55; }
-.nav-item:hover:not(.nav-item--active) .nav-icon-wrap { background: #b8cbd6; color: #101e2b; }
-
-.nav-label {
-  font-size: 13px; font-weight: 500; color: #152d43; flex: 1;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.nav-item--active .nav-label { color: #7f1642; font-weight: 600; }
-
-.nav-badge {
-  background: #dc2626; color: #fff; font-size: 10px; font-weight: 700;
-  border-radius: 999px; padding: 1px 6px; min-width: 18px; text-align: center;
-}
-
-.sidebar-footer {
-  position: absolute; bottom: 0; left: 0; right: 0;
-  border-top: 1px solid #dfe9ef; padding: 12px 16px; background: #fff;
-}
-.sidebar-user { display: flex; align-items: center; gap: 10px; }
-.sidebar-user-name { font-size: 13px; font-weight: 600; color: #101e2b; }
-.sidebar-user-role { font-size: 11px; color: #6b8498; }
-
-/* ── Header (mobile) ── */
-.krivus-header {
-  background: #ffffff;
-  border-bottom: 1px solid #b8cbd6;
-  box-shadow: none;
-}
-.menu-toggle {
-  border: none; background: transparent; color: #4c6272; cursor: pointer;
-  padding: 8px; border-radius: 8px; display: flex;
+  --kr-ink: #11283c;
+  --kr-muted: #526979;
+  --kr-wine: #982354;
+  --kr-line: #dfe6e9;
+  --kr-green: #006957;
+  font: 14px/1.5 Manrope, sans-serif;
+  color: var(--kr-ink);
+  .q-page-container, .q-page { background: #f5f7f8; }
+  .q-page { padding: 0; }
+  @media (min-width: 1024px) { .q-page { min-height: calc(100vh - 65px) !important; } }
+  .kr-wrap { max-width: 1340px; margin: auto; padding: 34px 4% 60px; }
+  .kr-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 26px; }
+  .kr-heading h1 { font-size: clamp(32px, 3vw, 46px); margin: 0; font-weight: 750; line-height: 1.18; letter-spacing: -.045em; }
+  .kr-heading p { color: var(--kr-muted); margin: 8px 0 0; }
+  .kr-heading .q-btn { min-height: 44px; }
+  .kr-heading .bg-primary { background: var(--kr-wine) !important; }
+  .kr-filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
+  .kr-filters .q-field { background: white; border-radius: 8px; flex: 1 1 170px; min-width: 0; }
+  .kr-surface { background: white; border: 1px solid var(--kr-line); border-radius: 14px; }
+  .kr-muted { color: var(--kr-muted); }
+  .kr-mobile, .kr-side { background: #102638; color: #edf4f7; }
+  .kr-logo { width: 113px; color: #edf4f7; display: block; }
+  .kr-logo svg path:nth-child(2) { fill: #f28ab4; }
+  .kr-mobile .kr-logo { width: 90px; margin-left: 8px; }
+  .kr-nav { display: flex; flex-direction: column; height: 100%; overflow-y: auto; padding: 28px 16px 10px; }
+  .kr-nav a { text-decoration: none; color: inherit; }
+  .kr-brand { margin: 0 11px 22px; }
+  .kr-nav .kr-item { display: flex; align-items: center; gap: 12px; padding: 11px; min-height: 44px; font-weight: 650; color: #ccdae4; border-radius: 8px; overflow-wrap: anywhere; }
+  .kr-item:hover, .kr-item.selected { color: white; background: #213e52; }
+  .kr-item.selected { box-shadow: inset 3px 0 #f28ab4; }
+  .kr-side-title, .kr-top small { font-size: 10.5px; text-transform: uppercase; font-weight: 750; letter-spacing: .14em; }
+  .kr-side-title { color: #abc2d1; margin: 25px 10px 10px; }
+  .kr-initials { display: grid; place-items: center; border-radius: 50%; width: 34px; height: 34px; flex: none; color: #892451; background: #f2dae6; font-size: 12px; font-weight: 800; }
+  .kr-initials.green { color: #00594c; background: #c9eee5; }
+  .kr-scroll { flex: 1 0 98px; overflow-y: auto; }
+  .kr-retry { border: none; background: transparent; color: #fff; cursor: pointer; }
+  .kr-footer { border-top: 1px solid #335063; padding: 15px 9px 0; font-size: 13px; color: #ccdae4; overflow-wrap: anywhere; }
+  .kr-footer a { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+  .kr-top { display: flex; align-items: center; gap: 12px; height: 65px; padding: 0 4%; color: var(--kr-muted); font-size: 13px; background: white; border-bottom: 1px solid var(--kr-line); }
+  .kr-top a { color: inherit; text-decoration: none; font-weight: 700; }
+  .kr-top strong { color: var(--kr-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%; }
+  :is(button, a):focus-visible { outline: 3px solid #ce729c; outline-offset: 2px; }
+  @media (max-width: 900px) { .kr-wrap { padding: 24px 20px 52px; } }
+  @media (max-width: 620px) {
+    .kr-wrap { padding: 19px 12px 54px; }
+    .kr-heading { margin-bottom: 20px; }
+    .kr-filters { gap: 8px; }
+    .kr-filters .q-field { flex-basis: 140px; }
+  }
 }
 </style>

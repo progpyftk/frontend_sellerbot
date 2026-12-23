@@ -25,8 +25,8 @@ export default {
   getClientStats(slug, days = 30) {
     return api.get(`/api/krivus/clients/${slug}/stats/`, { params: { days } })
   },
-  updateStage(slug, stage) {
-    return api.patch(`/api/krivus/clients/${slug}/stage/`, { stage })
+  updateStage(slug, stage, evidencia = '') {
+    return api.patch(`/api/krivus/clients/${slug}/stage/`, { stage, evidencia })
   },
   updateLifetime(slug, badge, data = null) {
     return api.patch(`/api/krivus/clients/${slug}/lifetime/`, { badge, data })
@@ -70,6 +70,18 @@ export default {
     return api.delete(`/api/krivus/clients/${clientSlug}/documents/${id}/`)
   },
 
+  releaseDocument(clientSlug, doc, titulo) {
+    return api.post(`/api/krivus/clients/${clientSlug}/documents/${doc.id}/release/`, {
+      titulo, updated_at: doc.updated_at,
+    })
+  },
+  revokeDocument(clientSlug, id) {
+    return api.post(`/api/krivus/clients/${clientSlug}/documents/${id}/revoke/`, {})
+  },
+  recordDecision(clientSlug, decision) {
+    return api.post(`/api/krivus/clients/${clientSlug}/decisions/`, decision)
+  },
+
   // Templates
   getTemplates() {
     return api.get('/api/krivus/templates/')
@@ -83,11 +95,12 @@ export default {
   deleteTemplate(id) {
     return api.delete(`/api/krivus/templates/${id}/`)
   },
-  instantiateTemplate(templateId, clientSlug, milestoneId = null, variables = null) {
+  instantiateTemplate(templateId, clientSlug, milestoneId = null, variables = null, fase = undefined) {
     return api.post(`/api/krivus/templates/${templateId}/instantiate/`, {
       client_slug: clientSlug,
       milestone_id: milestoneId,
       variables: variables || undefined,
+      fase,
     })
   },
   downloadDocumentPdf(clientSlug, documentId) {

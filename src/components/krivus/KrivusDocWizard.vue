@@ -14,7 +14,8 @@
 
       <!-- Passo 0: escolher template -->
       <q-card-section v-if="step === 'pick'">
-        <q-list bordered separator>
+        <p v-if="!templates.length">Não há modelos disponíveis. Cadastre um modelo para começar.</p>
+        <q-list v-else bordered separator>
           <q-item v-for="t in templates" :key="t.id" clickable @click="pickTemplate(t)">
             <q-item-section avatar><q-icon name="description" color="primary" /></q-item-section>
             <q-item-section>
@@ -82,12 +83,13 @@
         </div>
 
         <div v-if="!fields.clientFields.length && !fields.docFields.length" class="text-grey-6 text-caption q-mb-sm">
-          Este template não precisa de nenhum dado extra — tudo é preenchido automaticamente.
+          Os dados disponíveis serão preenchidos a partir do cadastro. Confira o documento antes de finalizar.
         </div>
       </q-card-section>
 
       <!-- Passo 2: revisão -->
       <q-card-section v-else-if="step === 'review'">
+        <p>Este documento fica privado, inclusive após a finalização. Para mudar a versão final, crie uma revisão.</p>
         <q-input v-model="doc.titulo" borderless placeholder="Título do documento" class="q-mb-sm" input-style="font-size:17px; font-weight:600" />
         <div class="review-editor">
           <TipTapEditor v-model="doc.content" />
@@ -101,7 +103,7 @@
           <q-btn unelevated color="primary" label="Gerar documento" icon-right="arrow_forward" :loading="generating" @click="generate" />
         </template>
         <template v-else-if="step === 'review'">
-          <q-btn flat color="primary" label="Baixar PDF" icon="picture_as_pdf" :loading="downloadingPdf" @click="downloadPdf" />
+          <q-btn flat color="primary" label="PDF salvo" icon="picture_as_pdf" :loading="downloadingPdf" @click="downloadPdf" />
           <q-space />
           <q-btn flat label="Rascunho" color="grey" :loading="saving" @click="save('rascunho')" />
           <q-btn unelevated label="Finalizar" color="primary" :loading="saving" @click="save('finalizado')" />
@@ -127,8 +129,7 @@ const model = defineModel({ type: Boolean, default: false })
 const props = defineProps({
   client: { type: Object, default: null },
   templates: { type: Array, default: () => [] },
-  // Marco explícito para anexar o doc; sem ele o wizard acha o marco
-  // "Estágio: <atual>" sozinho (útil no Kanban, que não carrega marcos).
+  fase: { type: String, default: null },
   milestoneId: { type: [Number, String], default: null },
   // Pré-seleciona o template por tipo (fluxo "cliente entrou na etapa X").
   presetTipo: { type: String, default: null },
@@ -153,12 +154,6 @@ const headerTitle = computed(() => ({
   form: template.value?.nome || 'Gerar documento',
   review: 'Revisar documento',
 }[step.value]))
-
-const stageLabels = {
-  lead: 'Lead', proposta_enviada: 'Proposta Enviada', contrato_assinado: 'Contrato Assinado',
-  diagnostico: 'Diagnóstico', setup_implementacao: 'Setup & Implementação', entregue: 'Entregue',
-  gestao_continua: 'Gestão Contínua', encerrado: 'Encerrado',
-}
 
 function reset() {
   step.value = 'pick'
@@ -202,18 +197,6 @@ function normalizedVariables() {
   return out
 }
 
-async function resolveMilestoneId() {
-  if (props.milestoneId) return props.milestoneId
-  try {
-    const res = await KrivusService.getMilestones(props.client.slug)
-    const label = stageLabels[props.client.current_stage]
-    const stageMilestone = res.data.find((m) => m.titulo === `Estágio: ${label}`)
-    return stageMilestone?.id || null
-  } catch {
-    return null
-  }
-}
-
 async function generate() {
   generating.value = true
   try {
@@ -229,12 +212,12 @@ async function generate() {
       emit('client-updated', res.data)
     }
 
-    const milestoneId = await resolveMilestoneId()
     const res = await KrivusService.instantiateTemplate(
-      template.value.id, props.client.slug, milestoneId, normalizedVariables(),
+      template.value.id, props.client.slug, props.milestoneId, normalizedVariables(), props.fase ?? props.client.fase,
     )
     doc.value = { ...res.data }
     step.value = 'review'
+    emit('created', doc.value)
   } catch (e) {
     $q.notify({ type: 'negative', message: 'Erro ao gerar documento.' })
   } finally {
@@ -268,7 +251,8 @@ async function downloadPdf() {
   try {
     const res = await KrivusService.downloadDocumentPdf(props.client.slug, doc.value.id)
     const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
-    window.open(blobUrl, '_blank')
+    window.open(blobUrl, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
   } catch (e) {
     $q.notify({ type: 'negative', message: 'Erro ao gerar PDF.' })
   } finally {
@@ -280,7 +264,7 @@ async function downloadPdf() {
 <style lang="scss" scoped>
 @import 'src/css/tokens';
 
-.wizard-card { min-width: 560px; max-width: 720px; width: 100%; }
+.wizard-card { max-width: min(720px, 96vw); width: 100%; }
 
 .group-label {
   font-size: $text-xs-size;
