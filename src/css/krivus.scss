@@ -1,0 +1,74 @@
+// One theme for the internal workspace, including Quasar’s teleported controls.
+body.kr-workspace {
+  --q-primary: #a41e55;
+  --q-positive: #06765f;
+  --q-negative: #b32043;
+  font-family: Manrope, sans-serif;
+  color: #10283a;
+  .q-dialog__backdrop { background: #081b2d66; backdrop-filter: blur(5px); }
+  .q-dialog__inner > .q-card { border-radius: 20px; box-shadow: 0 24px 88px #03112038; max-width: min(96vw, 100%); }
+  .q-dialog__inner--maximized > .q-card { border-radius: 0; max-width: 100%; }
+  .q-dialog .text-h6 { font: 780 22px/1.3 Manrope,sans-serif; letter-spacing: -.035em; }
+  .q-btn { text-transform: none; letter-spacing: 0; font-weight: 700; }
+  .q-btn:not(.q-btn--round) { border-radius: 10px; }
+  .q-btn.bg-primary, #krivus-layout button.primary { box-shadow: 0 4px 10px -4px #86134765; }
+  .q-btn.bg-primary:not(.q-btn--dense), .q-card__actions > .q-btn { min-height: 44px; padding-inline: 17px; }
+  .q-field--outlined .q-field__control { border-radius: 11px; }
+  .q-field--outlined:not(.q-field--dark):not(.q-field--error) .q-field__control::before { border-color: #cdd8e0; }
+  .q-field--outlined:not(.q-field--dark) .q-field__control { background: #fff; }
+  .q-field__native, .q-field__label, .q-field__input { font-family: Manrope, sans-serif; font-weight: 550; }
+  .q-field:not(.q-field--dark) .q-field__native { color: #10283a; }
+  .q-field__bottom { font-size: 12px; line-height: 1.3; }
+  .q-menu { border-radius: 13px; box-shadow: 0 8px 40px #10283a24; padding: 5px; }
+  .q-menu .q-item { border-radius: 8px; min-height: 42px; }
+  .q-menu .q-item--active { background: #faeff4; }
+  .q-dialog :is(button,a):focus-visible { outline: 3px solid #d9709c; outline-offset: 1px; }
+  @media(max-width:600px) {
+    .q-dialog__inner--minimized { padding: 10px; }
+    .q-dialog__inner--minimized > .q-card { max-width: 100%!important; max-height: calc(100dvh - 24px); }
+    .q-dialog .q-card.q-pa-lg { padding: 18px; }
+    .q-field__native, .q-field__input { font-size: 16px; }
+  }
+}
+#krivus-layout {
+  .kr-footer .me { float: left; margin-right: 10px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: #29465b; font-weight: 750; }
+  .kr-footer small { display: block; color: #acc2d2; }
+  .kr-footer a { clear: both; margin-top: 12px; }
+  .kr-side-title { border-top: 1px solid #ffffff1f; padding-top: 21px; }
+  .kr-side-title span { float: right; }
+  .kr-nav .q-field__control { background: #ffffff08; }
+  .kr-nav .q-field__control::before { border-color: #ffffff35; }
+  .kr-nav .kr-item.selected { background: #ffffff1c; }
+  .kr-item .q-icon { transition: transform .2s; }
+  .kr-item:hover .q-icon { transform: translateX(3px); }
+  .kr-top { font-size: 14px; }
+  .feedback-fab-container { position:static; z-index:auto; }
+  .feedback-fab {
+    width:42px; height:42px; border-radius:50%; background:none; color:inherit; box-shadow:none;
+    &:hover { background:#8ca6b722; color:inherit; box-shadow:none; }
+    .q-icon { font-size:22px!important; }
+    .fab-ring { display:none; }
+  }
+  .kr-top a:hover { color: var(--kr-wine); }
+  .kr-wrap { animation: kr-reveal .35s both; }
+  .kr-heading p { font-size: 15px; }
+  @media(max-width:400px){
+    .kr-wrap .kr-filters .q-field { flex-basis:100%; }
+    .kr-wrap .toolbar .kr-filters .q-field { flex:1 1 100%; }
+  }
+  .kr-heading h1 { color: var(--kr-ink); font-weight: 800; }
+}
+@keyframes kr-reveal { from { transform: translateY(6px); opacity: 0; } }
+@media(prefers-reduced-motion:no-preference) {
+  body.kr-workspace :is(button.primary, button.secondary,.q-btn.bg-primary) {
+    transition: transform .2s, box-shadow .2s, background-color .2s;
+    &:enabled:hover { transform: translateY(-2px); box-shadow: 0 8px 20px -8px #86134766; }
+    &:enabled:active { transform: scale(.98); }
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  body.kr-workspace *, body.kr-workspace *::before, body.kr-workspace *::after {
+    animation-duration: .01ms!important; animation-delay: 0s!important;
+    transition-duration: .01ms!important; scroll-behavior: auto!important;
+  }
+}

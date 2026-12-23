@@ -3,26 +3,36 @@
     <div class="kr-wrap">
       <div class="kr-heading">
         <div>
-          <h1>Carteira</h1>
-          <p>{{ indicators ? 'Resultados de toda a carteira' : 'Próximas ações por cliente' }}</p>
+          <h1>Carteira de clientes</h1>
+          <p v-if="indicators">Resultados de toda a carteira</p>
+          <p v-else-if="!loading && !failed" aria-live="polite">
+            {{ filtered.length }} {{ filtered.length === 1 ? 'cliente' : 'clientes' }} ·
+            {{ filtered.filter(c => c.proxima_tarefa).length }} com próxima ação
+          </p>
         </div>
         <q-btn color="primary" no-caps icon="add" unelevated label="Novo cliente" @click="creating = true" />
       </div>
 
+      <KrivusRoadmap v-if="!indicators && !board && !failed && !loading && clients.length"
+        :items="pool" :active="phase" @select="value => phase = value === phase ? null : value" />
+      <div class="toolbar">
       <nav aria-label="Visualização da carteira">
         <router-link v-for="tab in tabs" :key="tab.name" :to="tab.to" :class="{ chosen: tab.name === activeTab }">
           <q-icon :name="tab.icon" size="18px" /> {{ tab.name }}
         </router-link>
       </nav>
 
-      <KrivusIndicators v-if="indicators" />
-      <template v-else>
-        <div class="kr-filters">
-          <q-input v-model="search" outlined dense clearable aria-label="Pesquisar na carteira" placeholder="Cliente ou projeto">
+        <div v-if="!indicators" class="kr-filters">
+          <q-input v-model="search" outlined dense clearable aria-label="Pesquisar na carteira" placeholder="Cliente ou projeto" debounce="130">
             <template #prepend><q-icon name="search" size="18px" /></template>
           </q-input>
           <q-select v-model="filter" :options="filters" label="Exibir" outlined dense emit-value map-options />
-          <q-select v-if="!board" v-model="phase" :options="phaseOptions" label="Etapa" outlined dense clearable emit-value map-options />
+        </div>
+      </div>
+      <KrivusIndicators v-if="indicators" />
+      <template v-else>
+        <div v-if="phase && !board" class="row items-center q-mb-md">
+          <q-btn no-caps outline color="primary" icon-right="close" :label="phaseName(phase)" @click="phase = null" />
         </div>
         <q-skeleton v-if="loading" height="160px" />
         <SbEmptyState v-else-if="failed" variant="error" title="Não foi possível carregar a carteira">
@@ -36,14 +46,22 @@
         </SbEmptyState>
 
         <div v-else :class="board ? 'board' : 'list kr-surface'">
-          <section v-for="group in groups" :key="group.label">
+          <section v-for="group in groups" :key="group.label"
+            :class="{ drop: hoverPhase === group.value && dragging }"
+            @dragover="over($event,group)" @dragleave="leave($event)" @drop="drop($event,group)">
             <h2 v-if="board">{{ group.label }} <small>{{ group.items.length }}</small></h2>
             <div v-else class="head kr-muted">
-              <span>Cliente</span><span>Etapa</span><span>Próxima ação</span><span>Último contato</span>
+              <button v-for="(label,key) in sortOptions" :key="key" @click="sort(key)"
+                :aria-label="label + (ordering === key ? descending ? ', ordem decrescente' : ', ordem crescente' : ', ordenar')">
+                {{ label }} <q-icon :name="ordering !== key ? 'unfold_more' : descending ? 'south' : 'north'" />
+              </button>
             </div>
             <p v-if="!group.items.length" class="kr-muted">Sem clientes</p>
-            <article v-for="c in group.items" :key="c.slug" :class="{ 'kr-surface': board }">
-              <router-link :to="{ name: 'krivus-client', params: { slug: c.slug } }" class="profile">
+            <article v-for="(c,i) in group.items" :key="c.slug" :style="{ '--i': Math.min(i,7) }"
+              :class="{ 'kr-surface': board, dragging: dragging === c }" :draggable="board && !moving"
+              @dragstart="drag($event,c)" @dragend="endDrag">
+              <q-icon v-if="board" name="drag_indicator" class="handle" size="18px"><q-tooltip>Arraste para outra etapa ou use Mover</q-tooltip></q-icon>
+              <router-link :to="{ name: 'krivus-client', params: { slug: c.slug } }" class="profile" draggable="false">
                 <div class="identity">
                   <span class="kr-initials" :class="{ green: c.fase === 'acompanhamento' }">{{ c.nome.slice(0, 2).toUpperCase() }}</span>
                   <div>
@@ -55,7 +73,7 @@
                   </div>
                 </div>
                 <div>
-                  <span v-if="!board" class="phase">{{ phaseName(c.fase) }}</span>
+                  <span v-if="!board" class="phase" :class="c.fase">{{ phaseName(c.fase) }}</span>
                   <small v-if="c.status !== 'ativo' || c.aguardando_cliente">
                     {{ c.status !== 'ativo' ? c.status : 'Aguardando cliente' }}
                   </small>
@@ -80,13 +98,24 @@
                 </button>
               </details>
               <div class="operations">
+                <q-btn v-if="!board" flat round :aria-label="'Documentos de ' + c.nome" icon="folder_open"
+                  :aria-expanded="expanded === c.slug" @click="expanded = expanded === c.slug ? '' : c.slug">
+                  <q-tooltip>Documentos da etapa</q-tooltip>
+                </q-btn>
                 <q-btn flat no-caps color="primary" icon="swap_horiz" :label="board ? 'Mover' : ''"
-                  :aria-label="'Mover ' + c.nome" :disable="!!moving" @click="pick(c)">
+                  :aria-label="'Mover ' + c.nome" :disable="moving" @click="pick(c)">
                   <q-tooltip>Mudar etapa</q-tooltip>
                 </q-btn>
                 <q-btn v-if="board" flat icon="post_add" :aria-label="'Gerar documento para ' + c.nome" @click="openWizard(c)">
                   <q-tooltip>Gerar documento</q-tooltip>
                 </q-btn>
+              </div>
+              <div v-if="!board && expanded === c.slug" class="quick docs">
+                <strong>{{ phaseName(c.fase) }} · {{ c.nome }}</strong>
+                <button v-for="doc in boardDocs(c)" :key="doc.id" @click="download(c,doc)">
+                  <q-icon :name="doc.url_externa ? 'open_in_new' : 'download'" /> {{ doc.titulo }}
+                </button>
+                <router-link :to="{ name:'krivus-client',params:{slug:c.slug},query:{aba:'documentos'} }">Ver acervo <q-icon name="arrow_forward" /></router-link>
               </div>
             </article>
           </section>
@@ -94,14 +123,14 @@
       </template>
     </div>
 
-    <q-dialog v-model="confirm" :persistent="!!moving">
+    <q-dialog v-model="confirm" :persistent="moving">
       <q-card v-if="selected" class="q-pa-lg" style="width: 440px">
         <div class="text-h6">Mover {{ selected.nome }}</div>
         <p>A etapa atual é {{ phaseName(selected.fase) }}. A mudança organiza a carteira e mantém os registros comerciais e financeiros.</p>
         <q-select v-model="target" :options="phaseOptions" label="Nova etapa" outlined emit-value map-options />
         <q-card-actions align="right" class="q-mt-md">
-          <q-btn flat label="Cancelar" :disable="!!moving" v-close-popup />
-          <q-btn unelevated color="primary" label="Confirmar mudança" :disable="target === selected.fase" :loading="!!moving" @click="move" />
+          <q-btn flat label="Cancelar" :disable="moving" v-close-popup />
+          <q-btn unelevated color="primary" label="Confirmar mudança" :disable="target === selected.fase" :loading="moving" @click="move" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -121,6 +150,7 @@ import { phaseName, phaseOptions, safeLink } from 'src/components/krivus/journey
 import { computeHealthMap, HEALTH_LABEL } from 'src/utils/krivusHealth'
 import KrivusNewClientDialog from 'src/components/krivus/KrivusNewClientDialog.vue'
 import KrivusDocWizard from 'src/components/krivus/KrivusDocWizard.vue'
+import KrivusRoadmap from 'src/components/krivus/KrivusRoadmap.vue'
 import KrivusIndicators from 'src/components/krivus/KrivusIndicators.vue'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 
@@ -171,9 +201,8 @@ const late = c => !!c.proxima_tarefa?.prazo && c.proxima_tarefa.prazo < today
 const date = value => value?.slice(0, 10).split('-').reverse().join('/')
 const norm = v => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
-const filtered = computed(() => clients.value.filter(c => {
+const pool = computed(() => clients.value.filter(c => {
   if (!norm(c.nome + ' ' + (c.projeto || '')).includes(norm(search.value))) return false
-  if (!props.board && phase.value && phase.value !== c.fase) return false
   if (filter.value === 'todos') return true
   if (filter.value === 'encerrados') return c.status === 'encerrado'
   if (c.status === 'encerrado') return false
@@ -181,10 +210,55 @@ const filtered = computed(() => clients.value.filter(c => {
   if (filter.value === 'aguardando') return c.aguardando_cliente
   if (filter.value === 'sem_dono') return !c.proxima_tarefa?.responsavel_label && !c.proxima_tarefa?.responsavel_nome
   return true
-}).sort((a, b) => (a.proxima_tarefa?.prazo || '9999').localeCompare(b.proxima_tarefa?.prazo || '9999')))
+ }))
+const sortOptions = { nome:'Cliente', fase:'Etapa', prazo:'Próxima ação', ultimo_contato:'Último contato' }
+const ordering = ref('prazo')
+const descending = ref(false)
+const expanded = ref('')
+const dragging = ref(null)
+const hoverPhase = ref(null)
+
+function sort(key) {
+  descending.value = ordering.value === key ? !descending.value : false
+  ordering.value = key
+}
+function sortValue(c) {
+  if (ordering.value === 'prazo') return c.proxima_tarefa?.prazo
+  if (ordering.value === 'fase') return String(phaseOptions.findIndex(option=>option.value===c.fase))
+  return c[ordering.value]
+}
+const filtered = computed(() => pool.value.filter(c => props.board || !phase.value || c.fase === phase.value)
+  .sort((a,b) => {
+    const x = sortValue(a), y = sortValue(b)
+    if (!x || !y) return Number(!x) - Number(!y)
+    return x.localeCompare(y,'pt-BR') * (descending.value ? -1 : 1)
+  }))
+
+function drag(event,c) {
+  if (!props.board || moving.value || event.target.tagName === 'A') return
+  dragging.value = c
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('application/x-krivus', 'move')
+}
+function over(event,group) {
+  if (!dragging.value || group.value === dragging.value.fase) return
+  event.preventDefault()
+  hoverPhase.value = group.value
+}
+function leave(e) {
+  if (!e.currentTarget.contains(e.relatedTarget)) hoverPhase.value = null
+}
+function endDrag() { dragging.value = hoverPhase.value = null }
+function drop(event,group) {
+  if (!dragging.value || !group.value || dragging.value.fase === group.value) return
+  event.preventDefault()
+  pick(dragging.value)
+  target.value = group.value
+  endDrag()
+}
 
 const groups = computed(() => props.board
-  ? phaseOptions.map(option => ({ label: option.label, items: filtered.value.filter(c => c.fase === option.value) }))
+  ? phaseOptions.map(option => ({ label: option.label, value: option.value, items: filtered.value.filter(c => c.fase === option.value) }))
   : [{ label: 'Carteira', items: filtered.value }])
 
 function reset() {
@@ -217,20 +291,26 @@ function created(client) {
   router.push({ name: 'krivus-client', params: { slug: client.slug } })
 }
 
+let wizardRequest = 0
 async function openWizard(client) {
+  if (wizardOpen.value) return
+  const id = ++wizardRequest
   try {
-    templates.value = (await KrivusService.getTemplates()).data
+    const { data } = await KrivusService.getTemplates()
+    if (id !== wizardRequest) return
+    templates.value = data
     wizardClient.value = client
     wizardOpen.value = true
     await nextTick()
-    wizard.value.start()
+    if (id === wizardRequest) wizard.value?.start()
   } catch {
+    if (id !== wizardRequest) return
     $q.notify({ type: 'negative', message: 'Não foi possível abrir os modelos.' })
   }
 }
 
 function boardDocs(c) {
-  return [...c.current_stage_documents].sort((a, b) => Number(!!b.destaque) - Number(!!a.destaque))
+  return [...(c.current_stage_documents || [])].sort((a, b) => Number(!!b.destaque) - Number(!!a.destaque))
 }
 
 async function download(client, doc) {
@@ -248,9 +328,9 @@ async function download(client, doc) {
 </script>
 
 <style scoped>
-nav { display: flex; gap: 24px; margin-bottom: 22px; border-bottom: 1px solid var(--kr-line); }
-nav a { display: flex; align-items: center; min-height: 44px; gap: 6px; padding: 0 1px 9px; font-weight: 700; color: var(--kr-muted); text-decoration: none; border-bottom: 3px solid transparent; }
-nav .chosen { color: var(--kr-wine); border-color: currentColor; }
+nav, nav a { display:flex; align-items:center; }
+nav a { gap:6px; font-weight:700; color:var(--kr-muted); text-decoration:none; }
+nav .chosen { color:var(--kr-wine); }
 .profile { color: inherit; text-decoration: none; overflow-wrap: anywhere; min-width: 0; }
 .identity, .operations { display: flex; align-items: center; gap: 12px; }
 .operations .q-btn { min-height: 44px; padding: 6px 10px; }
@@ -259,7 +339,7 @@ strong { display: block; font-weight: 700; }
 .phase { font-weight: 700; color: var(--kr-green); }
 small { display: block; color: var(--kr-muted); font-size: 12px; margin-top: 3px; }
 .overdue { color: #aa2943; font-weight: 700; }
-.list .head, .list .profile { display: grid; grid-template-columns: 1.3fr 1fr 1.5fr .8fr; align-items: center; gap: 20px; }
+.list .head, .list .profile { display: grid; grid-template-columns:minmax(0,1.5fr) 148px minmax(0,1.55fr) 108px; align-items: center; gap: 20px; }
 .list .head { padding: 14px 70px 14px 24px; font-size: 12px; font-weight: 700; }
 .list article { border-top: 1px solid var(--kr-line); display: flex; align-items: center; padding-right: 10px; }
 .list article:hover, .board article:hover { background: #fff8fb; }
@@ -267,7 +347,13 @@ small { display: block; color: var(--kr-muted); font-size: 12px; margin-top: 3px
 .board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .board section { padding: 10px; background: #eaf0f3; border-radius: 14px; }
 .board h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; font-size: 15px; letter-spacing: -.02em; line-height: 1.4; font-weight: 750; margin: 7px 3px 14px; }
-.board h2 small { margin: 0; }
+.board h2 small { margin:0; border-radius:6px; color:var(--kr-ink); background:#ffffffbb; padding:3px 8px; }
+.board section { border-top:3px solid #6299c7; }
+.board section:nth-child(2) { border-color:#bc427c; }
+.board section:nth-child(3) { border-color:#c38a33; }
+.board section:nth-child(4) { border-color:#1aa183; }
+.docs summary::after { content:'+'; float:right; font-size:16px; line-height:1; }
+.docs[open] summary::after { content:'−'; }
 .board article { margin-bottom: 9px; }
 .board .profile { display: grid; gap: 8px; padding: 15px; }
 .board .contact::before { content: 'Contato · '; }
@@ -284,4 +370,51 @@ small { display: block; color: var(--kr-muted); font-size: 12px; margin-top: 3px
 }
 @media (max-width: 540px) { .board { grid-template-columns: 1fr; } }
 @media (max-width: 365px) { nav .q-icon { display: none; } }
+nav { border:0; background:#e5ecf1; border-radius:12px; padding:4px; margin:0; gap:2px; }
+nav a { min-height:37px; border:0; padding:0 14px; border-radius:9px; transition:background .2s,color .2s; font-size:13px; }
+nav a:hover { color:var(--kr-ink); }
+nav .chosen { background:white; box-shadow:0 1px 5px #10283a1f; }
+.toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:20px; }
+#krivus-layout .toolbar .kr-filters { margin:0; flex:1 1 335px; max-width:470px; }
+#krivus-layout .toolbar .q-field:last-child { flex:0 1 182px; }
+.list { overflow:hidden; }
+.list .head { background:#fafbfd; padding-right:109px; }
+.list .operations { width:103px; }
+.list .operations .q-btn { min-width:44px; width:44px; padding:0; }
+.head button { border:0; background:none; text-align:left; padding:0; cursor:pointer; color:inherit; font:inherit; }
+.head button:hover,.operations .q-btn:hover { color:var(--kr-wine); }
+.list article { padding:0; flex-wrap:wrap; }
+.list .profile { padding-right:6px; }
+.operations { gap:3px; padding-right:10px; }
+.operations .q-btn { color:var(--kr-muted); }
+.phase { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:8px; font-size:12px; background:#dff5ec; }
+.phase::before { content:''; background:currentColor; width:6px; height:6px; border-radius:50%; }
+.phase.apresentacao { color:#27598a; background:#e3f0ff; }
+.phase.proposta { color:#952053; background:#fbe9f2; }
+.phase.contrato { color:#81540c; background:#fff2d9; }
+.quick { flex:0 0 100%; background:#f5f8fa; padding:14px 24px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; animation:kr-reveal .2s; }
+.quick a { font-weight:700; color:var(--kr-wine); margin-left:auto; text-decoration:none; padding:10px 0; }
+article { position:relative; animation:kr-reveal .32s calc(var(--i)*48ms) backwards; transition:background .2s,box-shadow .2s; }
+.board article { cursor:grab; }
+.board section { min-height:155px; transition:background .2s; }
+.board section.drop { outline:2px dashed var(--kr-green); background:#ddf4ee; }
+.dragging { opacity:.48; }
+.handle { position:absolute; top:12px; right:6px; color:#748895; }
+.board .identity { padding-right:12px; }
+@media(max-width:910px) { .list .profile,.list .head { grid-template-columns:minmax(0,1.4fr) 130px minmax(0,1.6fr) 90px; gap:12px; } }
+@media(max-width:760px) {
+  .list .profile { grid-template-columns:minmax(0,1fr); padding-right:12px; }
+  .list .operations { align-self:flex-start; margin-top:8px; }
+  .toolbar { gap:12px; }
+  nav { width:100%; justify-content:space-around; }
+  nav a { padding:0 7px; justify-content:center; flex:1; }
+  #krivus-layout .toolbar .kr-filters { max-width:none; }
+  #krivus-layout .toolbar .q-field:last-child { flex:1 1 132px; }
+}
+@media(max-width:480px) {
+  .list .operations { position:absolute; top:0; right:0; }
+  .identity { padding-right:83px; gap:8px; }
+  .identity strong { font-size:15px; }
+  .toolbar nav a { padding:0 3px; }
+}
 </style>

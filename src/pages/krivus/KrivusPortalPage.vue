@@ -2,7 +2,13 @@
   <main class="portal">
     <header>
       <div>
-        <KrivusLogo class="logo" aria-label="Krivus" />
+        <div class="mast"><KrivusLogo class="logo" aria-label="Krivus" />
+          <button v-if="client" :disabled="loading || !!opening" @click="load"><q-icon name="refresh" />Atualizar</button>
+        </div>
+        <svg class="silk" viewBox="0 0 600 260" aria-hidden="true" preserveAspectRatio="none">
+          <defs><linearGradient id="wave"><stop stop-color="#ff8abc"/><stop offset="1" stop-color="#58e2c6"/></linearGradient></defs>
+          <path v-for="n in 26" :key="n" :d="'M0 260 C200 '+(240-6*n)+' 360 '+(35+9*n)+' 610 '+(n*4)" />
+        </svg>
         <h1>{{ client?.nome || 'Portal do cliente' }}</h1>
         <p>Entregas da consultoria</p>
       </div>
@@ -13,11 +19,13 @@
         <h2>{{ problem }}</h2>
         <button @click="load">Tentar novamente</button>
       </article>
-      <article v-else-if="!client?.entregas.length">
+      <article v-else-if="!client?.entregas.length" class="empty">
+        <q-icon name="folder_open" size="42px" />
         <h2>Nenhuma entrega disponível</h2>
         <p>Os materiais liberados pela Krivus aparecerão aqui.</p>
       </article>
-      <article v-for="item in client?.entregas" :key="item.id">
+      <article v-for="item in client?.entregas" :key="item.id" class="delivery">
+        <q-icon name="picture_as_pdf" class="pdf-icon" size="26px" />
         <small>Versão {{ item.versao }} · {{ dateLabel(item.liberada_em) }}</small>
         <h2>{{ item.titulo }}</h2>
         <button :disabled="opening !== null" :aria-expanded="preview?.id === item.id" @click="open(item)">
@@ -26,6 +34,7 @@
         </button>
         <template v-if="preview?.id === item.id">
           <a :href="preview.url" :download="item.titulo + '.pdf'" rel="noreferrer">Baixar PDF</a>
+          <a :href="preview.url" target="_blank" rel="noopener noreferrer">Abrir em outra aba <q-icon name="open_in_new" /></a>
           <iframe :src="preview.url" :title="item.titulo" referrerpolicy="no-referrer" />
         </template>
       </article>
@@ -128,4 +137,25 @@ small { color: #006957; font-size: 13px; }
 article { background: white; border: 1px solid #dfe6e9; padding: 22px; border-radius: 12px; margin-bottom: 14px; }
 button, a { display: inline-flex; align-items: center; gap: 4px; padding: 0; margin-right: 14px; min-height: 44px; background: transparent; color: #982354; border: 0; font-weight: 700; cursor: pointer; }
 iframe { width: 100%; height: 75vh; border: none; display: block; }
+header { position:relative; isolation:isolate; background:linear-gradient(110deg,#0b2031,#153750 74%,#145051); overflow:hidden; }
+header > div { padding-bottom:72px; }
+.mast { padding:0; display:flex; justify-content:space-between; align-items:center; gap:18px; }
+.mast button { margin:0; color:white; font-size:14px; }
+.silk { position:absolute; z-index:-1; bottom:0; right:0; width:58%; height:100%; fill:none; stroke:url(#wave); stroke-width:1; opacity:.4; mask-image:linear-gradient(90deg,transparent,#000); }
+section { position:relative; margin-top:-68px; }
+article { box-shadow:0 10px 32px #0b20310b; border-radius:18px; padding:26px; }
+.empty { text-align:center; padding:52px 20px; }
+.empty i,.pdf-icon { color:#962452; background:#fbeaf2; padding:14px; border-radius:14px; box-sizing:content-box; margin-bottom:12px; }
+.empty p { color:#526979; }
+.pdf-icon { float:right; margin-left:8px; }
+button:hover,a:hover { text-decoration:underline; }
+a { margin-right:20px; }
+iframe { margin-top:16px; background:#edf2f4; border-radius:12px; }
+@media(prefers-reduced-motion:no-preference) {
+  article,iframe { animation:reveal .38s ease-out; }
+  .silk { animation:drift 1.2s ease-out; }
+}
+@keyframes reveal { from { opacity:0;transform:translateY(8px); } }
+@keyframes drift { from { opacity:0;transform:translateX(5%); } }
+@media(max-width:600px) { article { padding:18px; } .pdf-icon { font-size:18px!important; padding:10px; } }
 </style>

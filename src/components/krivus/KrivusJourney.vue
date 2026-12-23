@@ -24,34 +24,28 @@
       </header>
 
       <nav aria-label="Seções da ficha">
-        <button v-for="(label,key) in tabs" :key="key" :aria-pressed="tab === key" @click="navigate(key)">{{ label }}</button>
+        <button v-for="(label,key) in tabs" :key="key" :aria-pressed="tab === key" @click="navigate(key)"><q-icon :name="tabIcons[key]" />{{ label }}</button>
       </nav>
 
       <KrivusOperation v-if="tab === 'operacao'" :client="client" :tasks="tasks" :interactions="interactions"
         :milestones="milestones" :documents="documents" @refresh="refresh" @complete="complete"
         @open-document="openDoc" @new-document="m => editor.create(m.fase || phase, m.id)" @wizard="startWizard" />
       <template v-else>
-        <div v-if="tab === 'jornada'" class="phases kr-surface">
-          <button v-for="(item,index) in phaseOptions" :key="item.value"
-            :aria-pressed="phase === item.value" @click="navigate('jornada', item.value)">
-            <span class="number">0{{ index + 1 }}</span>
-            <span>{{ item.label }}
-              <small :class="{current:item.value === client.fase}">{{ phaseSubtitle(item.value) }}</small>
-            </span>
-          </button>
-        </div>
+        <KrivusRoadmap v-if="tab === 'jornada'" :active="phase" :client="client" :items="documents"
+          @select="value => navigate('jornada',value)" />
 
         <div v-if="tab === 'documentos'" class="kr-filters">
           <q-input v-model="search" outlined dense clearable label="Buscar documento" type="search">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
+          <q-select v-model="docFilter" :options="docOptions" label="Mostrar" outlined dense emit-value map-options />
           <button class="secondary" @click="startWizard()">Usar modelo</button>
           <button class="primary" @click="editor.create(phase)">Adicionar documento</button>
         </div>
 
-        <div :class="{ columns: tab === 'jornada' }">
+        <div :key="tab" class="content" :class="{ columns: tab === 'jornada' }">
           <template v-if="tab === 'jornada'">
-            <section class="feature kr-surface">
+            <section :key="phase" class="feature kr-surface" aria-live="polite">
               <div class="copy">
                 <div class="caption">{{ phaseName(phase) }} · {{ featured ? 'v' + featured.versao + ' · ' + featured.status : 'Acervo' }}</div>
                 <h2>{{ featured?.titulo || (loading ? 'Carregando…' : 'Sem documento nesta etapa') }}</h2>
@@ -62,18 +56,21 @@
                 </button>
                 <button v-else class="primary" @click="editor.create(phase)">Adicionar documento</button>
               </div>
-              <button v-if="featured" class="cover" :class="{ plain: !cover }" @click="openDoc(featured)" aria-label="Abrir documento em destaque">
+              <button v-if="featured" class="cover" @pointermove="tilt" @pointerleave="resetTilt" :class="{ plain: !cover }" @click="openDoc(featured)" aria-label="Abrir documento em destaque">
                 <img v-if="cover" :src="cover" alt="" />
                 <span v-else><q-icon :name="featured.url_externa ? 'link' : 'description'" size="42px" /><br />{{ phaseName(phase) }}</span>
               </button>
             </section>
             <aside class="next">
-              <div class="caption">Próxima ação</div>
+              <div class="caption"><q-icon name="task_alt" size="18px" /> Próxima ação</div>
               <h3>{{ pending?.titulo || 'Nenhuma ação agendada' }}</h3>
               <template v-if="pending">
-                <p>Responsável · {{ pending.responsavel_label || pending.responsavel_nome || 'A definir' }}<br />
-                  Prazo · {{ displayDate(pending.prazo) }}</p>
-                <button @click="complete(pending)">Concluir tarefa <q-icon name="check" /></button>
+                <p><q-icon name="person_outline" /> {{ pending.responsavel_label || pending.responsavel_nome || 'Responsável a definir' }}</p>
+                <p><q-icon name="event" /> {{ pending.prazo ? displayDate(pending.prazo) : 'Prazo a definir' }}</p>
+                <div class="task-actions">
+                  <button @click="complete(pending)"><q-icon name="check" /> Concluir tarefa</button>
+                  <button aria-label="Editar tarefa" @click="schedule(pending)"><q-icon name="edit" size="19px" /><q-tooltip>Editar tarefa</q-tooltip></button>
+                </div>
               </template>
               <button v-else @click="newDecision">Registrar decisão <q-icon name="arrow_forward" /></button>
             </aside>
@@ -101,12 +98,17 @@
                 <button v-if="client.fase !== phase" @click="changePhase = true">Definir como atual</button>
               </div>
             </section>
-            <p v-if="!groups.length && !loading">Nenhum documento encontrado.</p>
+            <div v-if="!groups.length && !loading" class="kr-surface q-pa-lg text-center">
+              Nenhum documento encontrado.
+              <button v-if="docFilter !== 'all' || search" class="secondary" @click="search = ''; docFilter = 'all'">Limpar filtros</button>
+            </div>
           </div>
 
           <section v-if="tab !== 'documentos'" :class="['timeline', { 'kr-surface q-pa-lg': tab === 'historico' }]">
             <div class="line between">
               <h3>Histórico</h3>
+              <q-select v-if="tab === 'historico'" v-model="eventFilter" dense outlined label="Mostrar"
+                :options="eventOptions" emit-value map-options style="width: min(190px, 56%)" />
               <button v-if="tab === 'jornada'" @click="navigate('historico')">Ver tudo</button>
             </div>
             <p v-if="!history.length && !loading">Nenhum registro disponível.</p>
@@ -136,27 +138,37 @@
         </q-card>
       </q-dialog>
 
-      <q-dialog v-model="recording" persistent>
+      <KrivusTaskDialog ref="scheduler" :slug="slug" @saved="refresh" />
+
+      <q-dialog v-model="recording" :persistent="saving || !!(task ? result : decision.descricao || decision.titulo)">
         <q-card class="q-pa-lg" style="width: min(540px,96vw)">
+          <q-form @submit="submitRecord">
           <div class="text-h6">{{ task ? 'Concluir tarefa' : 'Registrar decisão' }}</div>
           <p>{{ client.nome }} · {{ phaseName(task?.fase || phase) }}</p>
           <template v-if="task">
             <p>{{ task.titulo }}</p>
-            <q-input v-model="result" type="textarea" autofocus outlined label="Resultado" />
+            <q-input v-model="result" type="textarea" autofocus outlined label="Resultado" placeholder="O que foi entregue ou resolvido?" lazy-rules
+              :rules="[v => !!v.trim() || 'Descreva o resultado antes de concluir.']" />
           </template>
           <div v-else class="q-gutter-y-md">
-            <q-input v-model="decision.descricao" type="textarea" autofocus autogrow outlined label="O que ficou decidido?" />
+            <q-input v-model="decision.descricao" type="textarea" autofocus autogrow outlined label="O que ficou decidido?" maxlength="6000" lazy-rules
+              :rules="[v => !!v.trim() || 'Descreva a decisão para incluir no histórico.']" hide-bottom-space />
             <q-input v-model="decision.titulo" outlined label="Próxima ação (opcional)" maxlength="200" />
-            <template v-if="decision.titulo.trim()">
+            <div v-if="decision.titulo.trim()" class="task-fields">
               <q-input v-model="decision.responsavel_label" outlined label="Responsável" maxlength="120" />
               <q-input v-model="decision.prazo" outlined label="Prazo" type="date" stack-label />
-            </template>
+              <div class="shortcuts">
+                <button v-for="d in quickDates" :key="d.value" type="button" :aria-pressed="decision.prazo === d.value"
+                  @click="decision.prazo = d.value">{{ d.label }}</button>
+              </div>
+            </div>
           </div>
           <q-card-actions align="right" class="q-mt-md">
             <q-btn flat no-caps label="Cancelar" v-close-popup :disable="saving" />
             <q-btn unelevated no-caps color="primary" :label="task ? 'Concluir' : 'Registrar decisão'"
-              :disable="task ? !result.trim() : !decision.descricao.trim()" :loading="saving" @click="submitRecord" />
+              type="submit" :loading="saving" />
           </q-card-actions>
+          </q-form>
         </q-card>
       </q-dialog>
     </template>
@@ -168,7 +180,9 @@ import { ref, computed, onMounted, nextTick, defineAsyncComponent, inject } from
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import api from 'src/services/KrivusService'
-import { phaseOptions, phaseName, safeLink, apiError, displayDate } from './journey'
+import { phaseOptions, phaseName, safeLink, apiError, datesFromToday, displayDate } from './journey'
+import KrivusRoadmap from './KrivusRoadmap.vue'
+import KrivusTaskDialog from './KrivusTaskDialog.vue'
 import KrivusDocWizard from './KrivusDocWizard.vue'
 import KrivusDocumentDialog from './KrivusDocumentDialog.vue'
 import KrivusDeliveries from './KrivusDeliveries.vue'
@@ -180,6 +194,30 @@ const route = useRoute()
 const router = useRouter()
 const portfolio = inject('krivus-portfolio', null)
 const tabs = { jornada:'Jornada', documentos:'Documentos', historico:'Histórico', operacao:'Operação' }
+const tabIcons = { jornada:'route', documentos:'folder_open', historico:'history', operacao:'tune' }
+const docFilter = ref('all')
+const docOptions = [
+  { value:'all', label:'Todos os documentos' }, { value:'current', label:'Em uso' },
+  { value:'draft', label:'Rascunhos' }, { value:'public', label:'No portal' }, { value:'archive', label:'Arquivados' },
+]
+const eventFilter = ref('all')
+const eventOptions = [
+  {value:'all',label:'Tudo'}, {value:'m',label:'Marcos'}, {value:'i',label:'Interações'},
+  {value:'t',label:'Tarefas concluídas'}, {value:'d',label:'Documentos'},
+]
+const scheduler = ref(null)
+const quickDates = ref([])
+function schedule(item) { scheduler.value.open(item) }
+function tilt(e) {
+  if (e.pointerType !== 'mouse' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const box = e.currentTarget.getBoundingClientRect()
+  e.currentTarget.style.setProperty('--tilt-x', (0.5 - (e.clientY - box.top)/box.height)*12 + 'deg')
+  e.currentTarget.style.setProperty('--tilt-y', ((e.clientX - box.left)/box.width - 0.5)*12 + 'deg')
+}
+function resetTilt(e) {
+  e.currentTarget.style.removeProperty('--tilt-x')
+  e.currentTarget.style.removeProperty('--tilt-y')
+}
 const phaseHelp = {
   apresentacao: 'Vincule o material institucional e o resumo para a reunião.',
   proposta: 'Inclua uma proposta para revisar escopo, condições e prazos.',
@@ -213,12 +251,6 @@ let request = 0
 function navigate(aba, fase = phase.value) {
   router.replace({ path: route.path, query: { aba, fase } })
 }
-function phaseSubtitle(value) {
-  if (value === client.value.fase) return 'Etapa atual'
-  const count = documents.value.filter(d => d.fase === value && !d.arquivado).length
-  return count ? count + (count === 1 ? ' documento' : ' documentos') : 'Sem documentos'
-}
-
 const pending = computed(() => client.value?.proxima_tarefa || tasks.value.find(t => !t.concluida))
 function byPriority(a, b) {
   return Number(!!a.arquivado) - Number(!!b.arquivado) || Number(!!b.destaque) - Number(!!a.destaque)
@@ -227,19 +259,28 @@ const current = computed(() => documents.value.filter(d => d.fase === phase.valu
 const featured = computed(() => current.value.find(d => d.destaque) || current.value.find(d => d.status === 'finalizado') || current.value[0])
 const cover = computed(() => /^data:image\/(jpeg|png|webp);base64,/.test(featured.value?.capa) ? featured.value.capa : null)
 const normalize = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+function includeDoc(d) {
+  switch (docFilter.value) {
+    case 'current': return !d.arquivado
+    case 'draft': return !d.arquivado && d.status === 'rascunho'
+    case 'public': return !!d.entrega
+    case 'archive': return d.arquivado
+    default: return true
+  }
+}
 const groups = computed(() => {
   if (tab.value === 'jornada') return [{ value:phase.value, items:current.value }]
   const needle = normalize(search.value || '')
   return [...phaseOptions, { value:'', label:'A classificar' }].map(group => ({
     ...group,
-    items: documents.value.filter(d => (d.fase || '') === group.value &&
+    items: documents.value.filter(d => includeDoc(d) && (d.fase || '') === group.value &&
       normalize([d.titulo, d.tipo, group.label, d.resumo].join(' ')).includes(needle)),
   })).filter(group => group.items.length)
 })
 const history = computed(() => {
   const events = [
     ...milestones.value.map(m => ({ key:'m'+m.id, date:m.data, title:m.titulo, text:m.descricao, fase:m.fase })),
-    ...interactions.value.map(i => ({ key:'i'+i.id, date:i.data, title:i.tarefa_id ? 'Decisão' : ({ reuniao:'Reunião', ligacao:'Ligação', nota:'Nota', decisao:'Decisão' }[i.tipo] || i.tipo), text:i.descricao, fase:i.fase })),
+    ...interactions.value.map(i => ({ key:'i'+i.id, date:i.data, title:(i.decisao || i.tarefa_id) ? 'Decisão' : ({ reuniao:'Reunião', ligacao:'Ligação', nota:'Nota', decisao:'Decisão' }[i.tipo] || i.tipo), text:i.descricao, fase:i.fase })),
     ...tasks.value.filter(t => t.concluida).map(t => ({ key:'t'+t.id, date:t.updated_at, title:t.titulo, text:t.resultado || 'Tarefa concluída', fase:t.fase })),
     ...documents.value.map(d => ({
       key:'d'+d.id, date:d.created_at, fase:d.fase, doc:d,
@@ -250,7 +291,7 @@ const history = computed(() => {
     if (tab.value === 'jornada' && !!a.doc !== !!b.doc) return a.doc ? 1 : -1
     return (b.date || '').localeCompare(a.date || '')
   })
-  return tab.value === 'jornada' ? events.slice(0,4) : events
+  return tab.value === 'jornada' ? events.slice(0,4) : events.filter(event => eventFilter.value === 'all' || event.key.startsWith(eventFilter.value))
 })
 function goToEvent(event) {
   if (event.doc) return openDoc(event.doc)
@@ -290,18 +331,25 @@ function refresh() {
   portfolio?.loadAlerts()
 }
 
+let wizardRequest = 0
 async function startWizard(milestone = null) {
+  if (wizardOpen.value) return
+  const id = ++wizardRequest
   try {
-    templates.value = (await api.getTemplates()).data
+    const { data } = await api.getTemplates()
+    if (id !== wizardRequest) return
+    templates.value = data
     wizardMilestone.value = milestone
     wizardOpen.value = true
     await nextTick()
-    wizard.value?.start()
+    if (id === wizardRequest) wizard.value?.start()
   } catch {
+    if (id !== wizardRequest) return
     $q.notify({ type:'negative', message:'Não foi possível obter os modelos.' })
   }
 }
 function newDecision() {
+  quickDates.value = datesFromToday()
   task.value = null
   decision.value = { chave:crypto.randomUUID(), descricao:'', titulo:'', responsavel_label:'', prazo:null, fase:phase.value }
   recording.value = true
@@ -316,9 +364,10 @@ async function save(action) {
   saving.value = true
   try {
     await action()
+    const finished = recording.value && task.value
     changePhase.value = recording.value = false
     refresh()
-    $q.notify({ type:'positive', message:'Registro salvo.' })
+    $q.notify({ type:'positive', message:finished ? 'Tarefa concluída.' : 'Registro salvo.' })
   } catch (e) {
     $q.notify({ type:'negative', message:apiError(e,'Não foi possível salvar. Tente novamente.') })
   } finally {
@@ -327,7 +376,7 @@ async function save(action) {
 }
 function submitRecord() {
   if (task.value) return save(() => api.updateTask(slug, task.value.id, { concluida:true, resultado:result.value.trim() }))
-  const data = { ...decision.value, titulo:decision.value.titulo.trim(), prazo:decision.value.prazo || null }
+  const data = { ...decision.value, descricao:decision.value.descricao.trim(), titulo:decision.value.titulo.trim(), prazo:decision.value.prazo || null }
   if (!data.titulo) { data.responsavel_label = ''; data.prazo = null }
   save(() => api.recordDecision(slug, data))
 }
@@ -353,16 +402,7 @@ button:disabled { opacity:.55; cursor:default; }
 nav { display:flex; gap:24px; border-bottom:1px solid var(--kr-line); margin-bottom:20px; }
 nav button { color:var(--kr-muted); border-bottom:3px solid transparent; }
 nav button[aria-pressed=true] { color:var(--kr-wine); border-color:currentColor; }
-.phases { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:26px; overflow:hidden; }
-.phases button { display:flex; gap:12px; align-items:center; padding:20px 14px; border-right:1px solid var(--kr-line); }
-.phases button:focus-visible { outline-offset:-4px!important; }
-.phases button:last-child { border:0; }
-.phases button:hover { background:#f8eef2; }
-.phases button[aria-pressed=true] { background:#fff7fa; box-shadow:inset 0 -3px var(--kr-wine); }
-.number { display:grid; place-items:center; flex:none; width:31px; height:31px; background:#eef2f5; color:#465b6b; border-radius:50%; font-size:12px; }
-[aria-pressed=true] .number { background:var(--kr-wine); color:white; }
 small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); margin-top:3px; }
-.current { color:var(--kr-green); font-weight:800; }
 .columns { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) minmax(265px,31%); gap:24px; }
 .feature { min-height:246px; overflow:hidden; display:grid; grid-template-columns:1.22fr 1fr; }
 .copy { align-self:center; padding:26px; min-width:0; }
@@ -398,7 +438,6 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
 .event .detail { white-space:pre-wrap; }
 .columns .detail { display:-webkit-box; overflow:hidden; -webkit-line-clamp:3; -webkit-box-orient:vertical; }
 @media(max-width:1200px){
-  .phases button { flex-direction:column; align-items:flex-start; padding:14px; }
   .feature { grid-template-columns:1fr; }
   .cover { grid-row:1; max-height:190px; }
   .cover img { max-height:150px; }
@@ -411,10 +450,6 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
   .cover img { max-height:200px; }
 }
 @media(max-width:650px){
-  .phases { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:15px; }
-  .phases button { flex-direction:row; align-items:center; gap:7px; padding:13px 8px; font-size:12px; border-bottom:1px solid var(--kr-line); }
-  .phases small { font-size:10.5px; }
-  .number { width:23px; height:23px; font-size:10px; }
   nav { gap:12px; margin-bottom:14px; font-size:13px; flex-wrap:wrap; }
   .feature { grid-template-columns:minmax(0,1fr); }
   .cover { grid-row:1; padding:13px; }
@@ -428,7 +463,36 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
   .files .between button { flex:none; }
 }
 @media(max-width:365px){
-  .number { display:none; }
   nav { font-size:12px; gap:7px; }
+}
+.content,.feature,.task-fields { animation:kr-reveal .32s both; }
+nav button { display:inline-flex; gap:7px; align-items:center; transition:color .2s,border-color .25s; }
+nav button i { font-size:18px; }
+.cover { background:radial-gradient(ellipse at 20% 12%,#ebf1f8,transparent),linear-gradient(135deg,#e7f0f5,#cadbe3); }
+.cover img { transform:perspective(720px) rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg)); transition:transform .28s ease-out; }
+.cover:hover img { transform:perspective(720px) rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg)) scale(1.045); }
+.next { background:linear-gradient(140deg,#e2f7ee,#d5f0ec); border:1px solid #c8e8df; border-radius:17px; }
+.next h3 { color:#103d37; }
+.next i { margin-right:4px; font-size:17px; }
+.task-actions { display:flex; align-items:center; gap:8px; margin-top:13px; }
+.task-actions button { background:#ffffffac; text-decoration:none; text-align:center; border:1px solid #b1dace; padding:0 12px; border-radius:10px; margin:0; color:#095b4f; }
+.task-actions button:hover { color:white; background:#095b4f; }
+.task-actions button:first-child { flex:1; }
+.task-actions button:last-child i { margin:0; }
+.task-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:12px; }
+.shortcuts { display:flex; gap:6px; grid-column:1/-1; flex-wrap:wrap; }
+.shortcuts button { padding:0 12px; border:1px solid #d5dfe6; border-radius:10px; font-size:13px; }
+.shortcuts button[aria-pressed=true] { color:#93204f; background:#fff0f6; border-color:#cb759b; }
+.file:hover, .event:hover { background:#f8fafc; }
+.file-link:hover i { color:var(--kr-wine); background:#fae5ef; }
+.event { transition:color .18s; }
+.event:hover::before { background:var(--kr-wine); transform:scale(1.5); }
+.event::before { transition:transform .2s; }
+@media(max-width:620px) {
+  nav button i { display:none; }
+  nav { justify-content:space-between; gap:4px; }
+  .task-actions { margin-top:10px; }
+  .timeline.kr-surface { padding:14px; }
+  .files .between { flex-wrap:wrap; }
 }
 </style>

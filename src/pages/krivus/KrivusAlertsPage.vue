@@ -3,9 +3,15 @@
     <div class="kr-wrap">
       <div class="kr-heading">
         <div><h1>Alertas</h1><p>Contatos, tarefas e cobranças que precisam de atenção</p></div>
-        <q-select v-model="typeFilter" :options="typeOptions" dense outlined emit-value map-options clearable
-          label="Filtrar por tipo" style="min-width: 220px" />
+        <q-btn outline no-caps icon="refresh" color="primary" label="Atualizar" :loading="loading" @click="loadAlerts" />
       </div>
+      <nav v-if="alerts" class="kr-surface" aria-label="Filtrar alertas">
+        <button v-for="option in typeOptions" :key="option.value" :aria-pressed="typeFilter === option.value"
+          @click="typeFilter = typeFilter === option.value ? null : option.value">
+          <q-icon :name="alertIcon(option.value)" size="20px" />
+          {{ option.label }}<strong>{{ alerts.alerts.filter(a=>a.tipo===option.value).length }}</strong>
+        </button>
+      </nav>
       <q-skeleton v-if="loading" height="100px" />
       <SbEmptyState v-else-if="!alerts" variant="error" title="Não foi possível carregar os alertas">
         <template #action><q-btn flat label="Tentar novamente" color="primary" @click="loadAlerts" /></template>
@@ -14,7 +20,7 @@
         :title="typeFilter ? 'Nenhum alerta neste filtro' : 'Tudo em dia'"
         :message="typeFilter ? 'Escolha outro tipo ou limpe o filtro.' : 'Nenhum alerta na carteira.'"
       />
-      <div class="alerts-grid" v-else>
+      <div class="alerts-grid" v-else aria-live="polite">
         <router-link v-for="(a, idx) in filteredAlerts" :key="idx" class="kr-surface alert-card" :to="destination(a)">
           <div class="alert-icon" :class="'alert-icon--' + a.tipo">
             <q-icon :name="alertIcon(a.tipo)" size="18px" />
@@ -41,7 +47,8 @@ function destination(a) {
   if (a.tipo === 'cobranca_atrasada') {
     return { name: 'krivus-billing', query: { cliente: a.client_slug, invoice: a.invoice_id } }
   }
-  return { name: 'krivus-client', params: { slug: a.client_slug }, query: { aba: 'operacao', task: a.task_id } }
+  return { name: 'krivus-client', params: { slug: a.client_slug },
+    query: { aba: 'operacao', task: a.task_id, secao: a.tipo === 'cliente_parado' ? 'interacoes' : undefined } }
 }
 
 const typeFilter = ref(null)
@@ -49,7 +56,7 @@ const typeFilter = ref(null)
 const typeOptions = [
   { label: 'Cobrança atrasada', value: 'cobranca_atrasada' },
   { label: 'Tarefa vencida', value: 'tarefa_vencida' },
-  { label: 'Cliente parado', value: 'cliente_parado' },
+  { label: 'Sem contato', value: 'cliente_parado' },
 ]
 
 const filteredAlerts = computed(() => {
@@ -87,4 +94,14 @@ function alertLabel(tipo) {
 
 .alert-client { font-size: $text-small-size; font-weight: $font-semibold; color: $text-primary; }
 .alert-message { font-size: 12px; color: $text-muted; }
+nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:6px; margin-bottom:24px; }
+nav button { display:flex; gap:10px; align-items:center; justify-content:center; font:inherit; color:var(--kr-muted); font-weight:700; padding:15px 6px; background:transparent; border:0; border-radius:12px; cursor:pointer; transition:background .2s,color .2s; }
+nav button:hover { background:#eff6f8; }
+nav button[aria-pressed=true] { background:var(--kr-ink); color:white; }
+nav strong { border-radius:7px; padding:2px 8px; background:#e7eef4; color:var(--kr-ink); }
+.alert-card { transition:transform .2s, border-color .2s; }
+.alert-card:hover { transform:translateX(3px); }
+.alert-message { font-size:14px; }
+.alert-client { font-weight:750; font-size:16px; }
+@media(max-width:760px) { nav button { flex-direction:column; font-size:12px; padding:12px 3px; } }
 </style>

@@ -9,7 +9,7 @@
       <template v-if="!preview">
         <q-card-section class="q-pt-none">
           <h3>Disponíveis no portal</h3>
-          <p v-if="!published.length">Nenhuma entrega liberada.</p>
+          <p v-if="!published.length" class="notice"><q-icon name="lock" /> Nenhuma entrega liberada. O acervo continua privado.</p>
           <div v-for="doc in published" :key="doc.id" class="item">
             <div class="col">
               <strong>{{ doc.entrega.titulo }} · v{{ doc.entrega.versao }}</strong>
@@ -27,16 +27,16 @@
         </q-card-section>
         <q-separator />
         <q-card-section>
-          <h3>Simular uma entrega</h3>
+          <h3>Simular uma entrega <small aria-live="polite">{{ selected.length }} de {{ available.length }} selecionados</small></h3>
           <p>Escolha versões finais privadas para conferir. A simulação não envia nem publica arquivos.</p>
-          <div v-for="doc in available" :key="doc.id" class="item">
+          <div v-for="doc in available" :key="doc.id" class="item pick" :class="{ chosen: selection.includes(doc.id) }">
             <q-checkbox v-model="selection" :val="doc.id" :label="doc.titulo + ' · v' + doc.versao" />
             <small>{{ phaseName(doc.fase) }}</small>
           </div>
           <p v-if="!available.length">Nenhuma edição final disponível para liberação. Links, rascunhos e contratos ficam internos.</p>
         </q-card-section>
         <q-card-actions align="right" class="q-px-md q-pb-md">
-          <q-btn no-caps color="primary" unelevated :disable="!selection.length" label="Simular portal" @click="view(selected[0])" />
+          <q-btn no-caps color="primary" unelevated :disable="!selected.length" icon="visibility" label="Simular portal" @click="view(selected[0])" />
         </q-card-actions>
       </template>
 
@@ -50,6 +50,7 @@
           <q-linear-progress v-if="loading" indeterminate />
           <iframe v-if="pdf" :src="pdf" title="PDF da entrega" />
         </div>
+        <q-btn v-if="error && !pdf && !loading" flat no-caps label="Tentar novamente" @click="view(preview)" />
         <q-btn v-if="pdf" flat no-caps icon="open_in_new" :href="pdf" target="_blank" rel="noopener" label="Abrir PDF em outra aba" />
         <q-input v-model="externalTitle" outlined dense maxlength="200" label="Título que o cliente verá" class="q-mt-md" />
         <q-checkbox v-model="checked" label="Conferi o conteúdo e as referências a terceiros." />
@@ -125,10 +126,11 @@ function reset() {
 onBeforeUnmount(reset)
 
 async function view(doc) {
+  const title = preview.value?.id === doc.id ? externalTitle.value : doc.titulo
   closePreview()
   const active = request
   preview.value = doc
-  externalTitle.value = doc.titulo
+  externalTitle.value = title
   loading.value = true
   try {
     const { data } = await api.downloadDocumentPdf(props.client.slug, doc.id)
@@ -183,4 +185,11 @@ small, p { display: block; color: #526979; margin-top: 5px; }
 .intro { padding: 18px 24px; color: white; background: #11283c; }
 .intro strong { font-size: 22px; }
 iframe { display: block; border: none; width: 100%; height: 44vh; }
+.notice { padding:14px; display:flex; gap:10px; align-items:center; background:#ecf6f3; color:#15594d; border-radius:12px; }
+.pick { padding:6px 12px 6px 0; border-radius:10px; border:1px solid transparent; }
+.pick:hover { background:#f1f6f8; }
+.chosen,.chosen:hover { background:#fff3f8; border-color:#edc1d5; }
+.pick small { margin:0; }
+h3 small { font:600 13px Manrope; letter-spacing:0; }
+@media(max-width:500px){ .pick { flex-wrap:wrap; gap:0; } .pick small { margin-left:40px; } }
 </style>

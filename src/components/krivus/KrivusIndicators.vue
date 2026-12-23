@@ -13,11 +13,23 @@
         <SbKpiCard label="Mensalidades ativas" variant="green" :value="money(stats.receita_consultoria_mensal)" />
       </SbKpiGrid>
       <h2>Estágios operacionais</h2>
-      <div class="row q-gutter-sm">
-        <router-link to="/krivus/pipeline" class="kr-surface q-pa-md" v-for="stage in stats.stage_distribution" :key="stage.stage">
-          {{ stage.label }} · <b>{{ stage.total }}</b>
-        </router-link>
-      </div>
+      <section class="stages kr-surface">
+        <div v-for="stage in stats.stage_distribution" :key="stage.stage">
+          <button :aria-expanded="opened === stage.stage" :disabled="!stage.total"
+            @click="opened = opened === stage.stage ? null : stage.stage">
+            <span>{{ stage.stage === 'lead' ? 'Primeiro contato' : stage.label }}</span>
+            <span class="track"><span :style="{width: 100 * stage.total / (stats.clientes_ativos || 1) + '%'}"></span></span>
+            <strong>{{ stage.total }}</strong>
+            <q-icon :name="opened === stage.stage ? 'expand_less' : 'expand_more'" />
+          </button>
+          <div class="people" v-if="opened === stage.stage">
+            <router-link v-for="client in atStage(stage)" :key="client.id" :to="{name:'krivus-client',params:{slug:client.slug}}">
+              {{ client.nome }} <q-icon name="arrow_forward" />
+            </router-link>
+            <span v-if="!atStage(stage).length">Lista de clientes indisponível.</span>
+          </div>
+        </div>
+      </section>
     </template>
     <p v-else role="alert">Indicadores indisponíveis para o período.</p>
     <h2>Cobranças</h2>
@@ -33,11 +45,14 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, inject } from 'vue'
 import KrivusService from 'src/services/KrivusService'
 import SbKpiGrid from 'src/components/common/SbKpiGrid.vue'
 import SbKpiCard from 'src/components/common/SbKpiCard.vue'
 
+const { clients } = inject('krivus-portfolio')
+const opened = ref(null)
+const atStage = stage => clients.value.filter(c => c.status === 'ativo' && c.current_stage === stage.stage)
 const days = ref(30)
 const stats = ref(null)
 const billing = ref(null)
@@ -64,4 +79,16 @@ watch(days, async (n, _, onCleanup) => {
 <style scoped>
 h2 { margin: 24px 0 16px; line-height: 1.3; font-weight: 700; font-size: 20px; }
 a { text-decoration: none; color: var(--kr-ink); }
+.stages { padding:12px 18px; }
+button { border:0; background:none; color:var(--kr-ink); border-radius:8px; display:grid; align-items:center; grid-template-columns: minmax(110px,24%) 1fr 30px 18px; gap:10px; padding:8px; width:100%; min-height:44px; text-align:left; font:inherit; font-weight:650; }
+button:disabled { color:var(--kr-muted); }
+button:disabled i { visibility:hidden; }
+button:enabled { cursor:pointer; }
+button:enabled:hover,button[aria-expanded=true] { background:#f6f9fb; }
+.track { background:#eef2f5; height:9px; border-radius:8px; overflow:hidden; }
+.track span { display:block; height:100%; background:linear-gradient(90deg,#134c5c,#11987f); border-radius:8px; animation:bar .6s both; transform-origin:left; }
+@keyframes bar { from { transform:scaleX(0); } }
+.people { display:flex; flex-wrap:wrap; gap:12px; animation:kr-reveal .25s; }
+.people a { color:var(--kr-wine); font-weight:650; padding:12px; }
+@media(max-width:600px){ .stages { padding:6px; } button { gap:6px; font-size:12px; } }
 </style>
