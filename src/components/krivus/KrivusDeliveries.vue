@@ -1,8 +1,8 @@
 <template>
-  <q-dialog v-model="show" :persistent="saving" @hide="reset">
+  <q-dialog v-model="show" :maximized="$q.screen.lt.sm" :persistent="saving" @hide="reset">
     <q-card class="deliveries">
-      <q-card-section class="row items-center no-wrap">
-        <h2 class="col">{{ preview ? 'Simulação privada' : 'Visão do cliente' }} · {{ client.nome }}</h2>
+      <q-card-section class="row items-center no-wrap top">
+        <h2 class="col">{{ preview ? 'Simulação privada' : 'Ver como cliente' }} · {{ client.nome }}</h2>
         <q-btn flat round icon="close" aria-label="Fechar" v-close-popup :disable="saving" />
       </q-card-section>
 
@@ -28,20 +28,20 @@
         <q-separator />
         <q-card-section>
           <h3>Simular uma entrega <small aria-live="polite">{{ selected.length }} de {{ available.length }} selecionados</small></h3>
-          <p>Escolha versões finais privadas para conferir. A simulação não envia nem publica arquivos.</p>
+          <p>Escolha o que deseja conferir. A simulação é privada. Cada versão exige uma liberação separada.</p>
           <div v-for="doc in available" :key="doc.id" class="item pick" :class="{ chosen: selection.includes(doc.id) }">
             <q-checkbox v-model="selection" :val="doc.id" :label="doc.titulo + ' · v' + doc.versao" />
             <small>{{ phaseName(doc.fase) }}</small>
           </div>
           <p v-if="!available.length">Nenhuma edição final disponível para liberação. Links, rascunhos e contratos ficam internos.</p>
         </q-card-section>
-        <q-card-actions align="right" class="q-px-md q-pb-md">
+        <q-card-actions align="right" class="q-px-md q-pb-md bottom">
           <q-btn no-caps color="primary" unelevated :disable="!selected.length" icon="visibility" label="Simular portal" @click="view(selected[0])" />
         </q-card-actions>
       </template>
 
       <q-card-section v-else class="q-pt-none">
-        <q-btn flat icon="arrow_back" no-caps label="Editar seleção" @click="closePreview" />
+        <q-btn flat icon="arrow_back" no-caps label="Editar seleção" @click="back" />
         <div class="viewer">
           <div class="intro"><strong>{{ client.nome }}</strong><div>Entregas da consultoria</div></div>
           <q-select v-if="selected.length > 1" :model-value="preview" :options="selected"
@@ -52,7 +52,7 @@
         </div>
         <q-btn v-if="error && !pdf && !loading" flat no-caps label="Tentar novamente" @click="view(preview)" />
         <q-btn v-if="pdf" flat no-caps icon="open_in_new" :href="pdf" target="_blank" rel="noopener" label="Abrir PDF em outra aba" />
-        <q-input v-model="externalTitle" outlined dense maxlength="200" label="Título que o cliente verá" class="q-mt-md" />
+        <q-input v-model="externalTitle" :disable="saving" outlined dense maxlength="200" label="Título que o cliente verá" class="q-mt-md" />
         <q-checkbox v-model="checked" label="Conferi o conteúdo e as referências a terceiros." />
         <div class="row justify-end">
           <q-btn no-caps color="primary" unelevated label="Revisar liberação desta versão"
@@ -93,6 +93,7 @@ const show = ref(false)
 const preview = ref(null)
 const confirming = ref(false)
 const confirmation = ref({})
+const titles = new Map()
 const externalTitle = ref('')
 const checked = ref(false)
 const saving = ref(false)
@@ -110,6 +111,10 @@ async function copy() {
   }
 }
 
+function back() {
+  titles.set(preview.value.id, externalTitle.value)
+  closePreview()
+}
 function closePreview() {
   request++
   if (pdf.value) URL.revokeObjectURL(pdf.value)
@@ -119,6 +124,7 @@ function closePreview() {
   error.value = ''
 }
 function reset() {
+  titles.clear()
   closePreview()
   selection.value = []
   confirming.value = false
@@ -126,7 +132,8 @@ function reset() {
 onBeforeUnmount(reset)
 
 async function view(doc) {
-  const title = preview.value?.id === doc.id ? externalTitle.value : doc.titulo
+  if (preview.value) titles.set(preview.value.id, externalTitle.value)
+  const title = titles.get(doc.id) ?? doc.titulo
   closePreview()
   const active = request
   preview.value = doc
@@ -172,7 +179,15 @@ async function apply() {
     confirming.value = false
   }
 }
-defineExpose({ open() { reset(); show.value = true } })
+function open(doc) {
+  reset()
+  show.value = true
+  if (doc && available.value.some(item => item.id === doc.id)) {
+    selection.value = [doc.id]
+    view(doc)
+  }
+}
+defineExpose({ open })
 </script>
 
 <style scoped>
@@ -192,4 +207,8 @@ iframe { display: block; border: none; width: 100%; height: 44vh; }
 .pick small { margin:0; }
 h3 small { font:600 13px Manrope; letter-spacing:0; }
 @media(max-width:500px){ .pick { flex-wrap:wrap; gap:0; } .pick small { margin-left:40px; } }
+.top,.bottom { position:sticky; z-index:2; background:white; }
+.top { top:0; }
+.bottom { bottom:0; padding-top:10px; border-top:1px solid #dee6ec; }
+@media(max-width:600px){ .deliveries { max-width:100vw; } h2 { font-size:18px; } }
 </style>

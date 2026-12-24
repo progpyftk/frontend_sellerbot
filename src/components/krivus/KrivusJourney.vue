@@ -10,14 +10,14 @@
         <div>
           <div class="line">
             <h1>{{ client.nome }}</h1>
-            <span class="tag">{{ phaseName(client.fase) }}</span>
-            <span v-if="client.status !== 'ativo'">{{ client.status }}</span>
+            <span class="tag" :class="client.situacao">{{ client.situacao_label }}</span>
+            <span v-if="client.status === 'pausado'">Pausado</span>
           </div>
           <p>{{ client.projeto || 'Projeto a definir' }}<span v-if="client.aguardando_cliente"> · Aguardando cliente</span></p>
         </div>
         <div class="line actions">
           <button class="secondary" :disabled="loading || errors.includes('documentos')" @click="deliveries.open()">
-            Visão do cliente <q-icon name="open_in_full" />
+            Ver como cliente <q-icon name="open_in_full" />
           </button>
           <button class="primary" @click="newDecision"><q-icon name="add" /> Registrar decisão</button>
         </div>
@@ -31,87 +31,110 @@
         :milestones="milestones" :documents="documents" @refresh="refresh" @complete="complete"
         @open-document="openDoc" @new-document="m => editor.create(m.fase || phase, m.id)" @wizard="startWizard" />
       <template v-else>
-        <KrivusRoadmap v-if="tab === 'jornada'" :active="phase" :client="client" :items="documents"
-          @select="value => navigate('jornada',value)" />
-
         <div v-if="tab === 'documentos'" class="kr-filters">
+          <q-select v-model="docPhase" :options="phaseFilters" label="Etapa" outlined dense emit-value map-options />
           <q-input v-model="search" outlined dense clearable label="Buscar documento" type="search">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
           <q-select v-model="docFilter" :options="docOptions" label="Mostrar" outlined dense emit-value map-options />
           <button class="secondary" @click="startWizard()">Usar modelo</button>
-          <button class="primary" @click="editor.create(phase)">Adicionar documento</button>
+          <button class="primary" @click="editor.create(creationPhase)">Adicionar documento</button>
         </div>
 
         <div :key="tab" class="content" :class="{ columns: tab === 'jornada' }">
           <template v-if="tab === 'jornada'">
-            <section :key="phase" class="feature kr-surface" aria-live="polite">
-              <div class="copy">
-                <div class="caption">{{ phaseName(phase) }} · {{ featured ? 'v' + featured.versao + ' · ' + featured.status : 'Acervo' }}</div>
-                <h2>{{ featured?.titulo || (loading ? 'Carregando…' : 'Sem documento nesta etapa') }}</h2>
-                <p v-if="featured?.resumo">{{ featured.resumo }}</p>
-                <p v-else-if="!featured">{{ phaseHelp[phase] }}</p>
-                <button v-if="featured" class="primary" @click="openDoc(featured)">
-                  {{ featured.url_externa ? 'Abrir original' : 'Abrir documento' }} <q-icon name="north_east" />
-                </button>
-                <button v-else class="primary" @click="editor.create(phase)">Adicionar documento</button>
-              </div>
-              <button v-if="featured" class="cover" @pointermove="tilt" @pointerleave="resetTilt" :class="{ plain: !cover }" @click="openDoc(featured)" aria-label="Abrir documento em destaque">
-                <img v-if="cover" :src="cover" alt="" />
-                <span v-else><q-icon :name="featured.url_externa ? 'link' : 'description'" size="42px" /><br />{{ phaseName(phase) }}</span>
-              </button>
-            </section>
-            <aside class="next">
+            <KrivusRoadmap class="stages" :active="phase" :client="client" :items="documents"
+              @select="value => navigate('jornada',value)" />
+
+            <aside class="next" :class="{ late:pending?.prazo && pending.prazo < today, today:pending?.prazo === today }">
               <div class="caption"><q-icon name="task_alt" size="18px" /> Próxima ação</div>
+              <small v-if="pending?.fase && pending.fase !== phase" class="origin">Da etapa {{ phaseName(pending.fase) }}</small>
               <h3>{{ pending?.titulo || 'Nenhuma ação agendada' }}</h3>
               <template v-if="pending">
-                <p><q-icon name="person_outline" /> {{ pending.responsavel_label || pending.responsavel_nome || 'Responsável a definir' }}</p>
-                <p><q-icon name="event" /> {{ pending.prazo ? displayDate(pending.prazo) : 'Prazo a definir' }}</p>
+                <div class="task-meta">
+                  <button @click="schedule(pending)"><q-icon name="person_outline" />{{ pending.responsavel_label || pending.responsavel_nome || 'Atribuir responsável' }}</button>
+                  <b><q-icon name="event" />{{ dueLabel(pending.prazo) }}</b>
+                </div>
                 <div class="task-actions">
                   <button @click="complete(pending)"><q-icon name="check" /> Concluir tarefa</button>
                   <button aria-label="Editar tarefa" @click="schedule(pending)"><q-icon name="edit" size="19px" /><q-tooltip>Editar tarefa</q-tooltip></button>
                 </div>
               </template>
-              <button v-else @click="newDecision">Registrar decisão <q-icon name="arrow_forward" /></button>
+              <button v-else-if="client.situacao !== 'encerrado'" @click="schedule({ titulo:'', fase: phase })"><q-icon name="add" /> Criar tarefa</button>
             </aside>
+            <section :key="phase" class="feature kr-surface" aria-label="Documentos em foco"
+              @keydown.left.prevent="browse(-1)" @keydown.right.prevent="browse(1)">
+              <div class="copy">
+                <div v-if="current.length > 1" class="browse">
+                  <button aria-label="Documento anterior" @click="browse(-1)"><q-icon name="west" /></button>
+                  <span>{{ position + 1 }} / {{ current.length }}</span>
+                  <button aria-label="Próximo documento" @click="browse(1)"><q-icon name="east" /></button>
+                </div>
+                <div class="page" :key="featured?.id" aria-live="polite">
+                <div class="caption edition">{{ phaseName(phase) }}<template v-if="featured"> · v{{ featured.versao }} · {{ featured.status }}</template></div>
+                <h2>{{ featured?.titulo || (loading ? 'Carregando…' : 'Sem documento nesta etapa') }}</h2>
+                <p v-if="featured?.resumo">{{ featured.resumo }}</p>
+                <p v-else-if="!featured">{{ phaseHelp[phase] }}</p>
+                <small v-if="featured" class="access" :class="{ shared:featured.entrega }"><q-icon :name="featured.entrega ? 'visibility' : 'lock_outline'" /> {{ featured.entrega ? 'Liberado ao cliente' : 'Só a equipe vê' }}</small>
+                </div>
+                <div v-if="featured" class="feature-choices">
+                <button class="primary" @click="openDoc(featured)">
+                  {{ featured.url_externa ? 'Abrir original' : 'Abrir documento' }} <q-icon name="north_east" />
+                </button>
+                <button v-if="!featured.entrega && canRelease(featured)" class="review" :disabled="loading || errors.includes('documentos')" @click="deliveries.open(featured)">Revisar para liberar</button>
+                </div>
+                <button v-else class="primary" @click="editor.create(creationPhase)">Adicionar documento</button>
+              </div>
+              <button v-if="featured" class="cover" @pointermove="tilt" @pointerleave="resetTilt" :class="{ plain: !cover }" @click="openDoc(featured)" :aria-label="'Abrir ' + featured.titulo">
+                <img v-if="cover" :key="featured.id" :src="cover" alt="" />
+                <span v-else class="paper" :key="featured.id">
+                  <q-icon :name="featured.url_externa ? 'link' : 'description'" size="30px" />
+                  <b>{{ phaseName(phase) }}</b>
+                  <span></span><span></span><span></span>
+                  <em>v{{ featured.versao }}</em>
+                </span>
+              </button>
+            </section>
+
           </template>
 
           <div v-if="tab !== 'historico'" class="files">
             <section v-for="group in groups" :key="group.value" class="kr-surface">
               <div class="line between">
                 <h3>{{ tab === 'jornada' ? 'Documentos da etapa' : group.label }}</h3>
-                <button v-if="tab === 'jornada'" @click="navigate('documentos')">Ver todos <q-icon name="arrow_forward" /></button>
+                <button v-if="tab === 'jornada'" @click="search = ''; docFilter = 'all'; docPhase = 'all'; navigate('documentos')">Ver todos <q-icon name="arrow_forward" /></button>
                 <button v-else-if="group.value" @click="navigate('jornada', group.value)">Ver etapa <q-icon name="arrow_forward" /></button>
               </div>
-              <div v-for="doc in group.items" :key="doc.id" class="file line">
+              <div v-for="doc in group.items" :key="doc.id" class="file line" :class="{ selected: tab === 'jornada' && featured?.id === doc.id }">
                 <button class="file-link line" @click="openDoc(doc)">
-                  <q-icon :name="doc.url_externa ? 'link' : 'description'" size="20px" />
+                  <q-icon :name="doc.url_externa ? 'open_in_new' : doc.tem_arquivo ? 'picture_as_pdf' : 'description'" size="20px" />
                   <span>{{ doc.titulo }}
-                    <small>v{{ doc.versao }} · {{ doc.arquivado ? 'Histórico' : doc.status }} · {{ doc.entrega ? 'No portal' : 'Privado' }}{{ doc.destaque ? ' · Destaque' : '' }}</small>
+                    <small><b :class="{ shared:doc.entrega }"><q-icon :name="doc.entrega ? 'visibility' : 'lock_outline'" /> {{ doc.entrega ? 'No portal' : 'Privado' }}</b> · v{{ doc.versao }} · {{ doc.arquivado ? 'Histórico' : doc.status }}{{ doc.destaque ? ' · Destaque' : '' }}</small>
+                    <small v-if="doc.documento_origem_titulo">Vinculado a {{ doc.documento_origem_titulo }}</small>
                   </span>
                 </button>
-                <button :aria-label="'Gerenciar ' + doc.titulo" @click="editor.open(doc)"><q-icon name="more_horiz" size="22px" /></button>
+                <button class="manage" :aria-label="'Gerenciar ' + doc.titulo" @click="editor.open(doc)"><q-icon name="more_horiz" size="22px" /><q-tooltip>Gerenciar documento</q-tooltip></button>
               </div>
               <div v-if="tab === 'jornada'" class="tools line">
-                <button @click="editor.create(phase)"><q-icon name="add" /> Adicionar</button>
+                <button @click="editor.create(creationPhase)"><q-icon name="add" /> Adicionar</button>
                 <button @click="startWizard()">Usar modelo</button>
-                <button v-if="client.fase !== phase" @click="changePhase = true">Definir como atual</button>
+                <button v-if="client.fase !== phase && client.situacao !== 'encerrado'" @click="changePhase = true">Definir como atual</button>
               </div>
             </section>
-            <div v-if="!groups.length && !loading" class="kr-surface q-pa-lg text-center">
+            <div v-if="!groups.length && !loading && !errors.includes('documentos')" class="kr-surface q-pa-lg text-center">
               Nenhum documento encontrado.
-              <button v-if="docFilter !== 'all' || search" class="secondary" @click="search = ''; docFilter = 'all'">Limpar filtros</button>
+              <button v-if="docFilter !== 'all' || docPhase !== 'all' || search" class="secondary" @click="search = ''; docFilter = 'all'; docPhase = 'all'">Limpar filtros</button>
             </div>
           </div>
 
           <section v-if="tab !== 'documentos'" :class="['timeline', { 'kr-surface q-pa-lg': tab === 'historico' }]">
             <div class="line between">
-              <h3>Histórico</h3>
+              <h3>{{ tab === 'jornada' ? 'Histórico da etapa' : 'Histórico' }}</h3>
               <q-select v-if="tab === 'historico'" v-model="eventFilter" dense outlined label="Mostrar"
                 :options="eventOptions" emit-value map-options style="width: min(190px, 56%)" />
               <button v-if="tab === 'jornada'" @click="navigate('historico')">Ver tudo</button>
             </div>
-            <p v-if="!history.length && !loading">Nenhum registro disponível.</p>
+            <p v-if="!history.length && !loading">Nenhum registro {{ tab === 'jornada' ? 'nesta etapa' : 'neste filtro' }}.</p>
             <button v-for="event in history" :key="event.key" class="event" @click="goToEvent(event)">
               <small>{{ displayDate(event.date) }} · {{ phaseName(event.fase) }}</small>
               <strong>{{ event.title }}</strong>
@@ -121,15 +144,15 @@
         </div>
       </template>
 
-      <KrivusDocumentDialog ref="editor" :client="client" @refresh="refresh" />
+      <KrivusDocumentDialog ref="editor" :documents="documents" :client="client" @refresh="documentSaved" />
       <KrivusDeliveries ref="deliveries" :client="client" :documents="documents" @refresh="refresh" />
-      <KrivusDocWizard ref="wizard" v-model="wizardOpen" :client="client" :templates="templates"
-        :fase="wizardMilestone?.fase || phase" :milestone-id="wizardMilestone?.id" @created="load" @client-updated="updated => client = updated" />
+      <KrivusDocWizard ref="wizard" :documents="errors.includes('documentos') ? undefined : documents" v-model="wizardOpen" :client="client" :templates="templates"
+        :fase="wizardMilestone?.fase || creationPhase" :milestone-id="wizardMilestone?.id" @created="documentSaved" @client-updated="updated => client = updated" />
 
       <q-dialog v-model="changePhase" :persistent="saving">
         <q-card class="q-pa-lg" style="width: min(460px,96vw)">
           <strong>Definir {{ phaseName(phase) }} como etapa atual?</strong>
-          <p class="q-mt-sm">{{ client.nome }} passará a aparecer nesta etapa da carteira. O estágio comercial permanece inalterado.</p>
+          <p class="q-mt-sm">A ficha de {{ client.nome }} abrirá em {{ phaseName(phase) }}. A situação na carteira pode mudar. O estágio comercial e as cobranças permanecem iguais.</p>
           <q-card-actions align="right">
             <q-btn flat no-caps label="Cancelar" v-close-popup :disable="saving" />
             <q-btn unelevated no-caps color="primary" label="Confirmar" :loading="saving"
@@ -138,7 +161,7 @@
         </q-card>
       </q-dialog>
 
-      <KrivusTaskDialog ref="scheduler" :slug="slug" @saved="refresh" />
+      <KrivusTaskDialog ref="scheduler" :slug="slug" :client-name="client.nome" @saved="refresh" />
 
       <q-dialog v-model="recording" :persistent="saving || !!(task ? result : decision.descricao || decision.titulo)">
         <q-card class="q-pa-lg" style="width: min(540px,96vw)">
@@ -176,11 +199,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, defineAsyncComponent, inject } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, defineAsyncComponent, inject } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import api from 'src/services/KrivusService'
-import { phaseOptions, phaseName, safeLink, apiError, datesFromToday, displayDate } from './journey'
+import { phaseOptions, phaseName, safeLink, canRelease, apiError, datesFromToday, dueLabel, displayDate } from './journey'
 import KrivusRoadmap from './KrivusRoadmap.vue'
 import KrivusTaskDialog from './KrivusTaskDialog.vue'
 import KrivusDocWizard from './KrivusDocWizard.vue'
@@ -195,6 +218,8 @@ const router = useRouter()
 const portfolio = inject('krivus-portfolio', null)
 const tabs = { jornada:'Jornada', documentos:'Documentos', historico:'Histórico', operacao:'Operação' }
 const tabIcons = { jornada:'route', documentos:'folder_open', historico:'history', operacao:'tune' }
+const docPhase = ref('all')
+const phaseFilters = [{ value:'all',label:'Todas as etapas' }, ...phaseOptions, { value:'', label:'A classificar' }]
 const docFilter = ref('all')
 const docOptions = [
   { value:'all', label:'Todos os documentos' }, { value:'current', label:'Em uso' },
@@ -226,6 +251,8 @@ const phaseHelp = {
 }
 const tab = computed(() => Object.hasOwn(tabs, route.query.aba) ? route.query.aba : 'jornada')
 const phase = computed(() => phaseOptions.find(p => p.value === route.query.fase)?.value || client.value?.fase || 'apresentacao')
+const creationPhase = computed(() => tab.value === 'documentos' && docPhase.value && docPhase.value !== 'all'
+  ? docPhase.value : phase.value)
 const client = ref(null)
 const documents = ref([])
 const milestones = ref([])
@@ -251,12 +278,21 @@ let request = 0
 function navigate(aba, fase = phase.value) {
   router.replace({ path: route.path, query: { aba, fase } })
 }
+const today = datesFromToday()[0].value
 const pending = computed(() => client.value?.proxima_tarefa || tasks.value.find(t => !t.concluida))
 function byPriority(a, b) {
   return Number(!!a.arquivado) - Number(!!b.arquivado) || Number(!!b.destaque) - Number(!!a.destaque)
 }
 const current = computed(() => documents.value.filter(d => d.fase === phase.value && !d.arquivado))
-const featured = computed(() => current.value.find(d => d.destaque) || current.value.find(d => d.status === 'finalizado') || current.value[0])
+const selectedId = ref(null)
+watch(phase, () => { selectedId.value = null })
+const featured = computed(() => current.value.find(d => d.id === selectedId.value) ||
+  current.value.find(d => d.destaque) || current.value.find(d => d.status === 'finalizado') || current.value[0])
+const position = computed(() => current.value.indexOf(featured.value))
+function browse(offset) {
+  const n = current.value.length
+  if (n > 1) selectedId.value = current.value[(position.value + offset + n) % n].id
+}
 const cover = computed(() => /^data:image\/(jpeg|png|webp);base64,/.test(featured.value?.capa) ? featured.value.capa : null)
 const normalize = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 function includeDoc(d) {
@@ -270,11 +306,11 @@ function includeDoc(d) {
 }
 const groups = computed(() => {
   if (tab.value === 'jornada') return [{ value:phase.value, items:current.value }]
-  const needle = normalize(search.value || '')
-  return [...phaseOptions, { value:'', label:'A classificar' }].map(group => ({
+  const needle = normalize(search.value || '').trim()
+  return phaseFilters.slice(1).filter(group => docPhase.value === 'all' || docPhase.value === group.value).map(group => ({
     ...group,
     items: documents.value.filter(d => includeDoc(d) && (d.fase || '') === group.value &&
-      normalize([d.titulo, d.tipo, group.label, d.resumo].join(' ')).includes(needle)),
+      normalize([d.titulo, d.tipo, group.label, d.resumo, d.documento_origem_titulo].join(' ')).includes(needle)),
   })).filter(group => group.items.length)
 })
 const history = computed(() => {
@@ -288,14 +324,14 @@ const history = computed(() => {
       text:d.titulo + ' · v' + d.versao,
     })),
   ].sort((a,b) => {
-    if (tab.value === 'jornada' && !!a.doc !== !!b.doc) return a.doc ? 1 : -1
     return (b.date || '').localeCompare(a.date || '')
   })
-  return tab.value === 'jornada' ? events.slice(0,4) : events.filter(event => eventFilter.value === 'all' || event.key.startsWith(eventFilter.value))
+  return tab.value === 'jornada' ? events.filter(event => event.fase === phase.value).slice(0,4) : events.filter(event => eventFilter.value === 'all' || event.key.startsWith(eventFilter.value))
 })
 function goToEvent(event) {
   if (event.doc) return openDoc(event.doc)
-  navigate(event.fase ? 'jornada' : 'operacao', event.fase)
+  $q.dialog({ title:event.title, message:[displayDate(event.date), phaseName(event.fase), event.text].filter(Boolean).join(' · '),
+    ok:{ label:'Fechar', flat:true, noCaps:true } })
 }
 function openDoc(doc) {
   const url = safeLink(doc.url_externa)
@@ -322,9 +358,25 @@ async function load() {
     read('marcos',milestones,api.getMilestones(slug)),
     read('interações',interactions,api.getInteractions(slug)),
   ])
-  if (currentRequest === request) loading.value = false
+  if (currentRequest !== request) return
+  loading.value = false
+  if (route.params.slug === slug && route.query.recibo && client.value && !errors.value.includes('documentos')) {
+    const receipt = documents.value.find(doc => String(doc.id) === route.query.recibo)
+    await router.replace({ query:{ ...route.query, recibo:undefined } })
+    await nextTick()
+    if (receipt && route.params.slug === slug) editor.value?.open(receipt)
+  }
 }
 onMounted(load)
+function documentSaved(doc) {
+  if (tab.value === 'documentos' && doc?.fase) {
+    if (docPhase.value !== 'all') docPhase.value = doc.fase
+    if (!includeDoc(doc)) docFilter.value = 'all'
+    search.value = ''
+  }
+  if (doc?.fase === phase.value && !doc.arquivado) selectedId.value = doc.id
+  refresh()
+}
 function refresh() {
   load()
   portfolio?.loadClients()
@@ -410,14 +462,14 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
 .caption { font-size:10.5px; font-weight:750; text-transform:uppercase; letter-spacing:.14em; color:var(--kr-wine); }
 .copy h2 { margin-top:11px; }
 .copy p, .next p { font-size:14px; line-height:1.65; color:var(--kr-muted); margin:9px 0 0; }
-.copy button { margin-top:19px; }
+.copy > button { margin-top:16px; }
 .cover { display:grid; place-items:center; padding:20px; overflow:hidden; background:#e1e9ec; }
 .cover img { width:100%; max-height:228px; object-fit:contain; filter:drop-shadow(0 7px 9px #152d4330); transition:transform .2s; }
 .cover:hover img { transform:scale(1.03); }
 .cover.plain { background:#18374c; color:white; text-align:center; font-size:18px; }
 .cover.plain i { color:#f2a4c4; margin-bottom:8px; }
-.next { background:#e2f3ed; color:#0c443c; padding:23px; border-radius:13px; }
-.next p,.next .caption { color:#205e53; }
+.next { background:white; color:var(--kr-ink); padding:23px; border-radius:13px; }
+.next .caption { color:var(--kr-muted); }
 .next h3 { margin-top:12px; font-size:21px; }
 .next button { margin-top:8px; font-size:13px; text-decoration:underline; text-underline-offset:4px; }
 .files section { overflow:hidden; margin-bottom:16px; }
@@ -425,7 +477,7 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
 .files .between button,.tools button,.timeline .between button { color:var(--kr-wine); font-size:13px; }
 .file, .tools { border-top:1px solid #e9edef; }
 .file-link { flex:1; }
-.file-link i { display:grid; place-items:center; color:#476679; background:#f0f4f6; width:35px; height:38px; border-radius:7px; flex:none; }
+.file-link > i { display:grid; place-items:center; color:#476679; background:#f0f4f6; width:35px; height:38px; border-radius:7px; flex:none; }
 .file button:last-child { min-width:44px; text-align:center; }
 .file-link span { overflow-wrap:anywhere; }
 .tools { padding-block:3px; justify-content:space-between; }
@@ -459,7 +511,7 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
   .actions button { font-size:12px; padding:10px; }
   .files .between,.file,.tools { padding:8px 14px; }
   .files h3 { font-size:16px; }
-  .file-link i { display:none; }
+  .file-link > i { display:none; }
   .files .between button { flex:none; }
 }
 @media(max-width:365px){
@@ -471,11 +523,11 @@ nav button i { font-size:18px; }
 .cover { background:radial-gradient(ellipse at 20% 12%,#ebf1f8,transparent),linear-gradient(135deg,#e7f0f5,#cadbe3); }
 .cover img { transform:perspective(720px) rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg)); transition:transform .28s ease-out; }
 .cover:hover img { transform:perspective(720px) rotateY(var(--tilt-y,0deg)) rotateX(var(--tilt-x,0deg)) scale(1.045); }
-.next { background:linear-gradient(140deg,#e2f7ee,#d5f0ec); border:1px solid #c8e8df; border-radius:17px; }
-.next h3 { color:#103d37; }
+.next { border:1px solid var(--kr-line); border-radius:17px; }
+.next h3 { color:var(--kr-ink); }
 .next i { margin-right:4px; font-size:17px; }
 .task-actions { display:flex; align-items:center; gap:8px; margin-top:13px; }
-.task-actions button { background:#ffffffac; text-decoration:none; text-align:center; border:1px solid #b1dace; padding:0 12px; border-radius:10px; margin:0; color:#095b4f; }
+.task-actions button { background:#ecfaf6; text-decoration:none; text-align:center; border:1px solid #b1dace; padding:0 12px; border-radius:10px; margin:0; color:#095b4f; }
 .task-actions button:hover { color:white; background:#095b4f; }
 .task-actions button:first-child { flex:1; }
 .task-actions button:last-child i { margin:0; }
@@ -484,7 +536,7 @@ nav button i { font-size:18px; }
 .shortcuts button { padding:0 12px; border:1px solid #d5dfe6; border-radius:10px; font-size:13px; }
 .shortcuts button[aria-pressed=true] { color:#93204f; background:#fff0f6; border-color:#cb759b; }
 .file:hover, .event:hover { background:#f8fafc; }
-.file-link:hover i { color:var(--kr-wine); background:#fae5ef; }
+.file-link:hover > i { color:var(--kr-wine); background:#fae5ef; }
 .event { transition:color .18s; }
 .event:hover::before { background:var(--kr-wine); transform:scale(1.5); }
 .event::before { transition:transform .2s; }
@@ -494,5 +546,75 @@ nav button i { font-size:18px; }
   .task-actions { margin-top:10px; }
   .timeline.kr-surface { padding:14px; }
   .files .between { flex-wrap:wrap; }
+}
+.tag.prospeccao { color:#265487; background:#deecfa; }
+.tag.proposta { color:#8b2652; background:#fbe5ef; }
+.tag.assinatura { color:#80540a; background:#fff0ce; }
+.tag.encerrado { color:#495c70; background:#e3eaf0; }
+.browse { display:inline-flex; align-items:center; margin:-9px 0 13px -4px; gap:5px; color:var(--kr-muted); }
+.browse button { display:grid; place-items:center; width:40px; min-height:40px; border:1px solid var(--kr-line); border-radius:50%; transition:color .2s,background .2s; }
+.browse button:hover { background:var(--kr-wine); color:white; }
+.browse span { min-width:55px; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; }
+.page,.paper,.cover img { animation:kr-reveal .28s both; }
+.access { margin-top:13px; display:inline-flex; gap:6px; align-items:center; font-weight:780; background:#e8eff6; padding:6px 10px; font-size:13px; border-radius:8px; color:#1d405a; }
+.access.shared { background:#dcf6ed; }
+.edition { color:var(--kr-muted); font-size:11px; letter-spacing:.075em; }
+.feature-choices { display:flex; gap:4px 12px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+.review { color:var(--kr-wine); font-size:13px; }
+.review:hover { text-decoration:underline; }
+.stages { grid-column:1/-1; margin-bottom:0; }
+.task-meta { display:flex; flex-wrap:wrap; align-items:center; gap:0 12px; margin-top:5px; }
+.task-meta button { margin:0; color:inherit; text-decoration-style:dotted; }
+.task-meta b { font-size:13px; }
+.next.today { background:#fff8e6; border-color:#f0dfb4; }
+.next.today .caption,.next.today b { color:#835011; }
+.next.today .task-actions button { background:white; color:#704809; border-color:#e8cf9c; }
+.next.today .task-actions button:hover { background:#714d13; color:white; }
+@media(min-width:901px) {
+  .next { grid-column:2; grid-row:2; }
+  .feature { grid-column:1; grid-row:2; }
+}
+@media(max-width:900px) {
+  .next { grid-row:1; }
+  .task-meta { justify-content:space-between; }
+  .task-actions { margin-top:4px; }
+  .next h3 { font-size:18px; margin-top:7px; }
+}
+.access i { font-size:16px; }
+.shared { color:var(--kr-green); }
+.file.selected { box-shadow:inset 3px 0 var(--kr-wine); background:#fffbfd; }
+.manage { color:var(--kr-muted); }
+.origin { color:inherit; margin-top:8px; }
+.next.late { border-color:#f4cecd; background:#fff0eb; }
+.next.late :is(.caption,h3,p) { color:#8e3340; }
+.next.late button { border-color:#eac3c5; color:#842439; }
+.next.late button:hover { background:#842439; color:white; }
+.cover.plain { background:radial-gradient(ellipse at bottom left,#acced0,transparent 80%),linear-gradient(140deg,#edf5fa,#cddae9); }
+.paper { position:relative; isolation:isolate; display:flex; align-items:start; flex-direction:column; width:min(162px,90%); aspect-ratio:.8; padding:15px; border-radius:4px 11px 4px 4px; color:#f7feff; text-align:left; font-size:14px; box-shadow:0 15px 18px -10px #24395280,5px 3px 0 #effafe; background:radial-gradient(ellipse at 100% 110%,#156a6c,transparent 70%),#112b40; rotate:5deg; transition:rotate .3s; }
+.cover:hover .paper { rotate:0deg; }
+.paper b { margin-bottom:14px; }
+.paper span { height:2px; margin-bottom:6px; width:80%; background:#ffffff42; }
+.paper span:last-of-type { width:48%; }
+.paper em { margin-top:auto; font:inherit; color:#84dfce; }
+@media(max-width:1200px) and (min-width:901px), (max-width:650px) {
+  .cover.plain { display:none; }
+  .copy { grid-column:1/-1; }
+}
+@media(max-width:650px) {
+  .journey .actions { display:grid; width:100%; grid-template-columns:1fr 1fr; }
+  .actions button { padding:8px 4px; font-size:12px; gap:3px; }
+  .columns { gap:12px; }
+  .browse button { min-height:44px; width:44px; }
+  .browse { margin:0 0 9px; }
+  .next { padding:17px; }
+  nav { display:grid; grid-template-columns:auto auto auto auto; }
+  nav button { justify-content:center; }
+}
+@media(max-width:360px) {
+  .actions i { display:none; }
+  nav { grid-template-columns:1fr 1fr; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .cover:hover img,.cover:hover .paper { transform:none; rotate:0deg; }
 }
 </style>

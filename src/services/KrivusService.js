@@ -56,6 +56,9 @@ export default {
   },
 
   // Documents
+  getDocument(clientSlug, id) {
+    return api.get(`/api/krivus/clients/${clientSlug}/documents/${id}/`)
+  },
   getDocuments(clientSlug, milestoneId = null) {
     const params = milestoneId ? { milestone: milestoneId } : {}
     return api.get(`/api/krivus/clients/${clientSlug}/documents/`, { params })
@@ -95,11 +98,12 @@ export default {
   deleteTemplate(id) {
     return api.delete(`/api/krivus/templates/${id}/`)
   },
-  instantiateTemplate(templateId, clientSlug, milestoneId = null, variables = null, fase = undefined) {
+  instantiateTemplate(templateId, clientSlug, milestoneId = null, variables = null, fase = undefined, documentoOrigem = undefined) {
     return api.post(`/api/krivus/templates/${templateId}/instantiate/`, {
       client_slug: clientSlug,
       milestone_id: milestoneId,
       variables: variables || undefined,
+      documento_origem: documentoOrigem,
       fase,
     })
   },
@@ -122,8 +126,8 @@ export default {
   createInvoice(clientSlug, data) {
     return api.post(`/api/krivus/clients/${clientSlug}/invoices/`, data)
   },
-  markInvoicePaid(clientSlug, invoiceId) {
-    return api.post(`/api/krivus/clients/${clientSlug}/invoices/${invoiceId}/mark-paid/`)
+  markInvoicePaid(clientSlug, invoiceId, paidOn) {
+    return api.post(`/api/krivus/clients/${clientSlug}/invoices/${invoiceId}/mark-paid/`, { data_pagamento: paidOn })
   },
   getBillingOverview() {
     return api.get('/api/krivus/billing-overview/')

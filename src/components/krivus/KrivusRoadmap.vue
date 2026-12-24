@@ -1,7 +1,7 @@
 <template>
-  <div class="road" :class="{ compact: client }" :aria-label="client ? 'Etapas da jornada' : 'Filtrar carteira por etapa'" role="group"
+  <div class="road" :class="{ compact: client, portfolio: !client }" :aria-label="client ? 'Etapas da jornada' : 'Filtrar carteira por situação'" role="group"
     @pointermove="light" @pointerleave="dim">
-    <svg viewBox="0 0 1000 76" preserveAspectRatio="none" aria-hidden="true">
+    <svg :viewBox="'0 0 ' + steps.length * 250 + ' 76'" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="kr-stream">
           <stop stop-color="#80c3fa"/><stop offset=".36" stop-color="#ffa0c9"/>
@@ -11,7 +11,7 @@
       <path v-for="n in 12" :key="n" :d="curve(n)" stroke="url(#kr-stream)" :opacity=".05 + n / 47" />
       <path class="thread" :d="curve(12)" pathLength="1" stroke="url(#kr-stream)" />
     </svg>
-    <button v-for="(step,i) in phaseOptions" :key="step.value" :aria-pressed="active === step.value"
+    <button v-for="(step,i) in steps" :key="step.value" :aria-pressed="active === step.value"
       :aria-current="client?.fase === step.value ? 'step' : undefined"
       :style="{ '--accent': tones[i], '--delay': i * 55 + 'ms' }"
       @click="$emit('select', step.value)">
@@ -32,16 +32,18 @@
 
 <script setup>
 import { computed } from 'vue'
-import { phaseOptions } from './journey'
+import { phaseOptions, situations } from './journey'
 
 const props = defineProps({ active: String, items: {type:Array,required:true}, client: Object })
 defineEmits(['select'])
-const tones = ['#8ecbff','#ffabd0','#ffd599','#73ebcf']
-const icons = ['co_present','description','draw','insights']
+const steps = computed(() => props.client ? phaseOptions : situations)
+const tones = ['#8ecbff','#ffabd0','#ffd599','#73ebcf','#c5d4ef']
+const icons = ['co_present','description','draw','insights','inventory_2']
 const counts = computed(() => {
   const result = new Map()
   for (const item of props.items) {
-    if (!item.arquivado) result.set(item.fase, (result.get(item.fase) || 0) + 1)
+    const key = props.client ? item.fase : item.situacao
+    if (!item.arquivado) result.set(key, (result.get(key) || 0) + 1)
   }
   return result
 })
@@ -52,7 +54,7 @@ function curve(n) {
   const b = 38 + a
   const t = 38 - a
   return 'M-125 38 C0 ' + b + ' 40 ' + t + ' 125 38 S285 ' + b + ' 375 38 S520 ' + t +
-    ' 625 38 S775 ' + b + ' 875 38 S1050 ' + t + ' 1125 38'
+    ' 625 38 S775 ' + b + ' 875 38 S1050 ' + t + ' 1125 38 S1300 ' + b + ' 1375 38'
 }
 function light(e) {
   if (e.pointerType !== 'mouse' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -80,7 +82,10 @@ button {
   background:transparent; border:none; color:inherit; font:inherit; cursor:pointer;
   transition:background .25s; animation:arrive .4s var(--delay) backwards;
 }
-.compact button { height:132px; }
+.portfolio { grid-template-columns:repeat(5,minmax(0,1fr)); margin-bottom:20px; }
+.portfolio .name { font-size:clamp(13px,1.08vw,16px); }
+.portfolio button { height:144px; }
+.compact button { height:126px; }
 button:focus-visible { outline-offset:-4px!important; }
 button + button::before { content:''; position:absolute; left:0; top:16%; bottom:16%; width:1px; background:linear-gradient(#ffffff21,transparent,#ffffff21); }
 button::after { content:''; position:absolute; inset:auto 20% 0; height:3px; border-radius:4px; background:var(--accent); transform:scaleX(0); transition:transform .3s; }
@@ -100,10 +105,27 @@ button:hover .point,button[aria-pressed=true] .point { transform:scale(1.38); }
   .road { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:16px; border-radius:15px; }
   svg { display:none; }
   .road button { height:auto; padding:15px 8px; grid-template-rows:auto auto; gap:5px; border-bottom:1px solid #ffffff1a; }
-  .stat,.name { font-size:12px; gap:5px; }
+  .stat,.name { font-size:13px; gap:5px; }
   .stat b { font-size:18px; line-height:1.2; }
   .point { display:none; }
   .name i { font-size:16px; }
 }
 @media(max-width:360px) { .name i { display:none; } }
+@media (min-width:761px) and (max-width:1140px) {
+  .portfolio .name { gap:4px; }
+  .portfolio .name i { font-size:16px; }
+}
+@media(max-width:760px) {
+  .portfolio { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:14px; }
+  .portfolio button { display:flex; align-items:center; justify-content:space-between; height:auto; padding:10px 14px; }
+  .portfolio button:last-child { grid-column:span 2; }
+  .portfolio .stat { font-size:0; gap:0; }
+  .portfolio .stat b { font-size:17px; }
+  .portfolio button::after { inset:auto 8% 0; }
+  .compact button { padding:11px 5px; }
+}
+@media(max-width:400px) {
+  .portfolio button { padding:10px; }
+  .portfolio .name { font-size:12px; }
+}
 </style>

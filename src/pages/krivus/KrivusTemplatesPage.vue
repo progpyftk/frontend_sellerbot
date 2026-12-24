@@ -9,7 +9,7 @@
         <q-input v-model="search" outlined dense clearable label="Buscar modelo" type="search">
           <template #prepend><q-icon name="search" /></template>
         </q-input>
-        <q-select v-model="purpose" :options="tipoOptions" emit-value map-options label="Finalidade" outlined dense clearable />
+        <q-select v-model="purpose" :options="documentTypes" emit-value map-options label="Finalidade" outlined dense clearable />
         <q-btn v-if="hasFilters" flat no-caps icon="filter_alt_off" label="Limpar filtros" @click="clearFilters" />
         <span v-if="!failed && !loading" role="status" class="result-count">
           {{ filtered.length }} {{ filtered.length === 1 ? 'modelo' : 'modelos' }}
@@ -35,6 +35,7 @@
             <h2>{{ t.nome }}</h2>
           </div>
           <div class="info">
+            <p v-if="needsContract(t.tipo)" class="requirement"><q-icon name="link" size="18px" /> Exige contrato finalizado</p>
             <div class="meta">Versão {{ t.versao }} <span v-if="t.updated_at">· Atualizado em {{ formatDate(t.updated_at) }}</span></div>
             <details v-if="t.variables?.length">
               <summary>
@@ -46,12 +47,31 @@
             <p v-else>Texto fixo, sem campos para preencher.</p>
           </div>
           <footer>
-            <q-btn flat no-caps icon="edit" label="Editar" :aria-label="'Editar ' + t.nome" @click="openEditor(t)" />
+            <q-btn flat round icon="edit" title="Editar modelo" :aria-label="'Editar ' + t.nome" @click="openEditor(t)" />
+            <q-btn flat no-caps label="Ver texto" :aria-label="'Ver texto de ' + t.nome" @click="preview(t)" />
             <q-btn unelevated no-caps color="primary" label="Usar modelo" :aria-label="'Usar modelo ' + t.nome" @click="choose(t)" />
           </footer>
         </article>
       </div>
     </main>
+
+    <q-dialog v-model="previewOpen" :maximized="$q.screen.lt.sm" aria-label="Prévia do modelo">
+      <q-card class="kr-dialog model-editor">
+        <q-card-section class="editor-head">
+          <div class="col"><small>{{ tipoLabel(activeTemplate.tipo) }} · Versão {{ activeTemplate.versao }}</small>
+            <h2>{{ activeTemplate.nome }}</h2>
+          </div>
+          <q-btn flat round aria-label="Fechar prévia" icon="close" v-close-popup />
+        </q-card-section>
+        <q-card-section class="editor-body">
+          <TipTapEditor readonly :model-value="activeTemplate.content" />
+        </q-card-section>
+        <q-card-actions class="editor-actions" align="right">
+          <q-btn flat no-caps label="Editar modelo" v-close-popup @click="openEditor(activeTemplate)" />
+          <q-btn unelevated no-caps color="primary" label="Usar modelo" v-close-popup @click="choose(activeTemplate)" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="choosing" aria-label="Preparar documento">
       <q-card class="kr-dialog chooser q-pa-lg">
@@ -69,7 +89,11 @@
             use-input input-debounce="0" :loading="clientsLoading" @filter="filterClients" label="Cliente" outlined>
             <template #no-option><q-item><q-item-section>Nenhum cliente encontrado.</q-item-section></q-item></template>
           </q-select>
-          <q-select v-model="phase" emit-value map-options :options="phaseOptions" label="Etapa" outlined class="q-mt-md" />
+          <q-select v-model="phase" emit-value map-options :options="phaseOptions" label="Etapa" outlined class="q-mt-md"
+            :disable="needsContract(activeTemplate.tipo)" />
+          <p v-if="needsContract(activeTemplate.tipo)" class="requirement">
+            Na próxima etapa, vincule o documento a um contrato ou termo de adesão finalizado.
+          </p>
         </template>
         <q-card-actions align="right" class="q-mt-md q-pa-none">
           <q-btn flat no-caps label="Cancelar" v-close-popup />
@@ -80,7 +104,7 @@
     <KrivusDocWizard v-if="client" ref="wizard" v-model="wizardOpen" :client="client" :templates="[activeTemplate]"
       :fase="phase" @created="loadClients" @client-updated="loadClients" />
 
-    <q-dialog :model-value="dialogOpen" :persistent="!!saving" @update:model-value="closeEditor" :aria-label="editorTitle">
+    <q-dialog :maximized="$q.screen.lt.sm" :model-value="dialogOpen" :persistent="!!saving" @update:model-value="closeEditor" :aria-label="editorTitle">
       <q-card class="kr-dialog model-editor" :aria-busy="!!saving">
         <q-card-section class="editor-head">
           <h2>{{ editorTitle }}</h2>
@@ -91,10 +115,13 @@
           <div class="editor-fields">
             <q-input v-model="activeTemplate.nome" autofocus label="Nome do modelo" outlined dense maxlength="200"
               lazy-rules hide-bottom-space :rules="[v => !!v?.trim() || 'Informe o nome do modelo.']" />
-            <q-select v-model="activeTemplate.tipo" :options="tipoOptions" emit-value map-options label="Finalidade" outlined dense />
+            <q-select v-model="activeTemplate.tipo" :options="documentTypes" emit-value map-options label="Finalidade" outlined dense />
           </div>
-          <TipTapEditor v-model="activeTemplate.content" template-fields :receipt="isReceipt" placeholder="Escreva o modelo. Use “Inserir campo” para personalizar o texto." />
-          <p v-if="invalidReceipt" class="text-negative" role="alert">A baixa automática preenche apenas cliente, data de hoje, cidade do foro, valor recebido e descrição do serviço. Substitua os campos incompatíveis usando “Inserir campo”.</p>
+          <p v-if="needsContract(activeTemplate.tipo)" class="requirement">
+            Ao usar o modelo, você vai escolher o contrato de origem entre os documentos finalizados do cliente.
+          </p>
+          <TipTapEditor v-model="activeTemplate.content" template-fields :template-type="activeTemplate.tipo" :receipt="isReceipt" placeholder="Escreva o modelo. Use “Inserir campo” para personalizar o texto." />
+          <p v-if="fieldError" class="text-negative" role="alert">{{ fieldError }}</p>
           <p v-if="!hasContent" class="kr-muted" role="status">Escreva o conteúdo para salvar o modelo.</p>
         </q-card-section>
         <div v-if="error" role="alert" class="text-negative q-px-md q-py-sm">{{ error }}</div>
@@ -117,7 +144,7 @@ import KrivusService from 'src/services/KrivusService'
 import TipTapEditor, { confirmDiscard, documentText, receiptFields } from 'src/components/krivus/TipTapEditor.vue'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 import KrivusDocWizard from 'src/components/krivus/KrivusDocWizard.vue'
-import { VARIABLE_CATALOG, prettifyVariable } from 'src/utils/krivusVariables'
+import { VARIABLE_CATALOG, prettifyVariable, documentTypes, needsContract, normalizeSearch as normalize } from 'src/utils/krivusVariables'
 import { apiError, phaseOptions } from 'src/components/krivus/journey'
 
 const { clients, loadClients, loading: clientsLoading, failed: clientsFailed } = inject('krivus-portfolio')
@@ -126,6 +153,7 @@ const failed = ref(false)
 const search = ref('')
 const purpose = ref(null)
 const choosing = ref(false)
+const previewOpen = ref(false)
 const client = ref(null)
 const clientQuery = ref('')
 const phase = ref(null)
@@ -140,19 +168,35 @@ const initial = ref('')
 const activeTemplate = ref({})
 const editorTitle = computed(() => activeTemplate.value.id ? 'Editar modelo' : 'Novo modelo')
 const hasContent = computed(() => !!documentText(activeTemplate.value.content).trim())
-// O servidor substitui cada campo do recibo dentro de um único trecho de texto.
-function validReceipt(node) {
-  if (node?.type !== 'text') return !node?.content || node.content.every(validReceipt)
-  const rest = receiptFields.reduce((text, key) => text.replaceAll('{{' + key + '}}', ''), node.text || '')
-  return !rest.includes('{{') && !rest.includes('}}')
-}
 const isReceipt = computed(() => activeTemplate.value.tipo === 'recibo_pagamento')
-const invalidReceipt = computed(() => isReceipt.value && !validReceipt(activeTemplate.value.content))
-const valid = computed(() => !invalidReceipt.value && activeTemplate.value.nome?.trim() && activeTemplate.value.tipo && hasContent.value)
-const normalize = text => (text || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+// O servidor só substitui marcadores inteiros dentro de um mesmo trecho de texto.
+function validateFields(node) {
+  if (node?.type !== 'text') {
+    for (const child of node?.content || []) {
+      const error = validateFields(child)
+      if (error) return error
+    }
+    return ''
+  }
+  const text = node.text || ''
+  const pattern = /\{\{([\p{L}\p{N}_]+)\}\}/gu
+  for (const [, name] of text.matchAll(pattern)) {
+    if (isReceipt.value && !receiptFields.includes(name)) {
+      return 'A baixa automática não preenche “' + name + '”. Escolha um campo disponível em “Inserir campo”.'
+    }
+    if (name === 'numero_aditivo' && activeTemplate.value.tipo !== 'aditivo') return 'Escolha a finalidade Aditivo para usar o número do aditivo.'
+    if (name === 'contrato_origem' && !needsContract(activeTemplate.value.tipo)) {
+      return 'O campo “' + name + '” exige um modelo de aditivo ou rescisão.'
+    }
+  }
+  if (/\{\{|\}\}/.test(text.replace(pattern, ''))) return 'Revise as chaves. Use {{nome_do_campo}} sem espaços e com a mesma formatação em todo o campo.'
+  return ''
+}
+const fieldError = computed(() => validateFields(activeTemplate.value.content))
+const valid = computed(() => !fieldError.value && activeTemplate.value.nome?.trim() && activeTemplate.value.tipo && hasContent.value)
 const hasFilters = computed(() => !!(purpose.value || search.value))
 const filtered = computed(() => templates.value.filter(t =>
-  (!purpose.value || purpose.value === t.tipo) && normalize(t.nome).includes(normalize(search.value))
+  (!purpose.value || purpose.value === t.tipo) && normalize(t.nome + ' ' + tipoLabel(t.tipo)).includes(normalize(search.value))
 ))
 const matchingClients = computed(() => clients.value.filter(c => normalize(c.nome).includes(clientQuery.value)))
 
@@ -165,9 +209,15 @@ function clearFilters() {
   search.value = ''
 }
 
+function preview(t) {
+  activeTemplate.value = t
+  previewOpen.value = true
+}
+
 function choose(t) {
   activeTemplate.value = t
-  phase.value = ['contrato', 'proposta'].includes(t.tipo) ? t.tipo : 'acompanhamento'
+  phase.value = needsContract(t.tipo) || ['contrato', 'termo_adesao'].includes(t.tipo)
+    ? 'contrato' : t.tipo === 'proposta' ? 'proposta' : 'acompanhamento'
   client.value = null
   clientQuery.value = ''
   choosing.value = true
@@ -180,24 +230,13 @@ async function generate() {
   wizard.value.start()
 }
 
-const tipoOptions = [
-  { label: 'Proposta', value: 'proposta' },
-  { label: 'Contrato', value: 'contrato' },
-  { label: 'Termo de entrega', value: 'termo_entrega' },
-  { label: 'Recibo de pagamento', value: 'recibo_pagamento' },
-  { label: 'Termo de adesão à gestão contínua', value: 'termo_adesao' },
-  { label: 'Relatório', value: 'relatorio' },
-  { label: 'Faturamento e nota fiscal', value: 'nf' },
-  { label: 'Outro', value: 'outro' },
-]
-
 function tipoLabel(tipo) {
-  return tipoOptions.find(t => t.value === tipo)?.label || tipo
+  return documentTypes.find(t => t.value === tipo)?.label || tipo
 }
 
 function docIcon(tipo) {
   return {
-    contrato: 'gavel', proposta: 'handshake', relatorio: 'bar_chart', nf: 'receipt',
+    contrato: 'gavel', aditivo: 'post_add', rescisao: 'event_busy', proposta: 'handshake', relatorio: 'bar_chart', nf: 'receipt',
     termo_entrega: 'task_alt', recibo_pagamento: 'payments', termo_adesao: 'handshake',
   }[tipo] || 'description'
 }
@@ -280,8 +319,8 @@ onMounted(load)
 <style scoped>
 .kr-filters .q-select { max-width: 350px; }
 .result-count { color: var(--kr-muted); font-size: 13px; font-weight: 700; }
-.templates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 18px; align-items: start; }
-article { --accent: #476277; --paper: #edf3f7; overflow: hidden; overflow-wrap: anywhere; }
+.templates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(305px, 100%), 1fr)); gap: 18px; }
+article { display: flex; flex-direction: column; --accent: #476277; --paper: #edf3f7; overflow: hidden; overflow-wrap: anywhere; }
 article:is([data-kind=proposta],[data-kind=termo_adesao]) { --accent: #a41e55; --paper: #f9eaf1; }
 article:is([data-kind=termo_entrega],[data-kind=recibo_pagamento],[data-kind=relatorio]) { --accent: #087968; --paper: #e2f5ef; }
 .cover { position: relative; isolation: isolate; overflow: hidden; padding: 20px 84px 20px 20px; background: var(--paper); min-height: 130px; }
@@ -293,7 +332,11 @@ h2 { margin: 8px 0 0; font: 800 21px/1.25 Manrope, sans-serif; letter-spacing: -
   box-shadow: -4px -3px 14px #10283a09, -6px 8px 0 #ffffff99, -11px 14px 0 #ffffff75;
 }
 .letter::after { display: block; content: ''; margin-top: 10px; height: 4px; border-radius: 5px; background: currentColor; box-shadow: 0 10px, 0 20px; opacity: .18; }
-.info { padding: 16px 20px 6px; }
+.info { flex: 1; padding: 16px 20px 6px; }
+.info .requirement, .editor-body .requirement, .chooser .requirement { font-size: 13px; color: #40596b; font-weight: 650; margin: 0 0 10px; }
+.chooser .requirement { margin-top: 10px; }
+.model-editor { overflow-wrap: anywhere; }
+.model-editor small { color: #526979; font-weight: 650; }
 .meta, .info p { color: var(--kr-muted); font-size: 12px; font-weight: 600; }
 .info p { margin: 12px 0; }
 summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; font-weight: 750; font-size: 13px; }
@@ -304,13 +347,14 @@ details[open] .q-icon { transform: rotate(180deg); }
 ul { margin: 0 0 14px; padding-left: 18px; color: var(--kr-muted); font-size: 13px; line-height: 1.8; }
 footer { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 12px; border-top: 1px solid var(--kr-line); flex-wrap: wrap; }
 footer .q-btn { min-height: 44px; }
+footer .q-btn:not(.q-btn--round) { padding-inline: 10px !important; }
 footer :deep(.q-icon) { font-size: 18px; }
 .chooser { width: 475px; overflow-wrap: anywhere; }
 .chooser h2 { margin-bottom: 20px; }
 .model-editor { width: 850px; display: flex; flex-direction: column; flex-wrap: nowrap; }
 .editor-head { display: flex; align-items: center; padding: 16px 22px; }
 .editor-head h2 { margin: 0; }
-.editor-body { overflow-y: auto; padding: 4px 22px 18px; }
+.editor-body { flex: 1 1 auto; overflow-y: auto; padding: 4px 22px 18px; }
 .editor-body p { margin: 10px 0 0; font-size: 13px; color: #526979; }
 .editor-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)); gap: 14px; margin-bottom: 16px; }
 .editor-actions { padding: 12px 16px; border-top: 1px solid #dfe6eb; row-gap: 6px; }

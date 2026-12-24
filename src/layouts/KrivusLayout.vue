@@ -91,10 +91,12 @@ const loading = ref(true)
 const failed = ref(false)
 const portfolioRoute = ref('/krivus')
 
-const matches = computed(() => clients.value.filter(c => c.nome.toLocaleLowerCase().includes((search.value || '').trim().toLocaleLowerCase())))
+const fold = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+const matches = computed(() => clients.value.filter(c => fold(c.nome).includes(fold(search.value || ''))))
 const pageName = computed(() => {
   if (route.name === 'krivus-client') return clients.value.find(c => c.slug === route.params.slug)?.nome
   if (route.name === 'krivus-pipeline') return 'Quadro'
+  if (route.name === 'krivus-overview' && route.query.visao === 'indicadores') return 'Indicadores'
   return menu.slice(1).find(item => item.name === route.name)?.label
 })
 
@@ -168,6 +170,7 @@ watch(() => route.name, (name, previous) => {
   .kr-mobile .kr-logo { width: 90px; margin-left: 8px; }
   .kr-nav { display: flex; flex-direction: column; height: 100%; overflow-y: auto; padding: 28px 16px 10px; }
   .kr-nav a { text-decoration: none; color: inherit; }
+  .kr-scroll small { display:block; padding:12px; color:#c1d2df; }
   .kr-brand { margin: 2px 11px 34px; }
   .kr-nav .kr-item { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 3px; transition: background .2s, color .2s; min-height: 44px; font-weight: 650; color: #ccdae4; border-radius: 8px; overflow-wrap: anywhere; }
   .kr-item:hover, .kr-item.selected { color: white; background: #213e52; }

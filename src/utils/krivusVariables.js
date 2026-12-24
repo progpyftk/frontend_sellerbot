@@ -14,17 +14,19 @@
 export const VARIABLE_CATALOG = {
   // Auto-preenchidas pelo backend — nunca aparecem no form
   cliente: { auto: true, label: 'Nome do cliente' },
-  data_inicio: { auto: true, label: 'Início do contrato' },
-  mensalidade: { auto: true, label: 'Mensalidade' },
+  contrato_origem: { auto: true, label: 'Título do contrato de origem' },
+  numero_aditivo: { auto: true, label: 'Número do aditivo' },
   data_hoje: { auto: true, label: 'Data de hoje' },
   gmv_30d: { auto: true, label: 'GMV (30d)' },
   orders_30d: { auto: true, label: 'Pedidos (30d)' },
   roas: { auto: true, label: 'ROAS' },
   ads_cost_30d: { auto: true, label: 'Gasto Ads (30d)' },
-  tiers_tabela: { auto: true, label: 'Faixas de cobrança' },
+  tiers_tabela: { auto: true, label: 'Faixas de cobrança (histórico)' },
   lifetime_conquistas: { auto: true, label: 'Conquistas de lifetime' },
   razao_social_contratada: { auto: true, label: 'Razão social (Krivus)' },
   cnpj_contratada: { auto: true, label: 'CNPJ (Krivus)' },
+  endereco_contratada: { auto: true, label: 'Endereço da Krivus' },
+  representante_contratada: { auto: true, label: 'Representante da Krivus' },
   chave_pix: { auto: true, label: 'Chave PIX (Krivus)' },
   cidade_foro: { auto: true, label: 'Cidade do foro' },
   comarca_foro: { auto: true, label: 'Comarca do foro' },
@@ -35,6 +37,20 @@ export const VARIABLE_CATALOG = {
   endereco_contratante: { label: 'Endereço do cliente', group: 'cliente', clientField: 'endereco' },
 
   // Dados específicos do documento — digitados a cada geração
+  mensalidade: { label: 'Mensalidade atual', type: 'currency' },
+  nova_mensalidade: { label: 'Nova mensalidade', type: 'currency' },
+  dia_vencimento: { label: 'Dia de vencimento', type: 'number', hint: 'De 1 a 28' },
+  mes_inicio_novo_valor: { label: 'Primeiro mês do novo valor', type: 'month' },
+  data_inicio: { label: 'Início do contrato', type: 'date' },
+  data_assinatura_contrato: { label: 'Assinatura do contrato original', type: 'date' },
+  data_inicio_alteracao: { label: 'Início da alteração', type: 'date' },
+  data_encerramento: { label: 'Último dia de vigência', type: 'date' },
+  data_pagamento_saldo: { label: 'Pagamento do saldo', type: 'date' },
+  saldo_final: { label: 'Saldo final', type: 'currency' },
+  descricao_alteracao: { label: 'Descrição da alteração', type: 'textarea' },
+  contas_e_canais: { label: 'Contas e canais atendidos', type: 'textarea' },
+  limite_produtos_anuncios: { label: 'Limite de produtos e anúncios' },
+  prazo_implantacao_dias: { label: 'Prazo de implantação (dias úteis)', type: 'number' },
   valor_total: { label: 'Valor total', type: 'currency', group: 'documento' },
   valor_diagnostico_setup: { label: 'Valor do diagnóstico + setup', type: 'currency', group: 'documento' },
   valor_implementacao_adicional: { label: 'Valor de implementação adicional', type: 'currency', group: 'documento' },
@@ -71,7 +87,7 @@ export function buildWizardFields(templateVariables) {
   const autoVars = []
 
   for (const name of templateVariables || []) {
-    const meta = VARIABLE_CATALOG[name]
+    const meta = Object.hasOwn(VARIABLE_CATALOG, name) ? VARIABLE_CATALOG[name] : null
     if (meta?.auto) {
       autoVars.push({ name, label: meta.label })
       continue
@@ -88,4 +104,30 @@ export function buildWizardFields(templateVariables) {
   }
 
   return { clientFields, docFields, autoVars }
+}
+
+export const documentTypes = [
+  { label: 'Proposta', value: 'proposta' },
+  { label: 'Contrato', value: 'contrato' },
+  { label: 'Termo de adesão', value: 'termo_adesao' },
+  { label: 'Aditivo', value: 'aditivo' },
+  { label: 'Rescisão', value: 'rescisao' },
+  { label: 'Termo de entrega', value: 'termo_entrega' },
+  { label: 'Recibo de pagamento', value: 'recibo_pagamento' },
+  { label: 'Relatório', value: 'relatorio' },
+  { label: 'Faturamento e nota fiscal', value: 'nf' },
+  { label: 'Outro', value: 'outro' },
+]
+
+export const needsContract = type => ['aditivo', 'rescisao'].includes(type)
+export const normalizeSearch = text => (text || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+// Uma revisão pode ter como origem a versão anterior de um contrato já arquivado.
+export function contractOptions(documents, originalId) {
+  return documents.filter(doc => ['contrato', 'termo_adesao'].includes(doc.tipo) &&
+    doc.status === 'finalizado' && (!doc.arquivado || doc.id === originalId))
+    .map(doc => ({
+      value: doc.id,
+      label: doc.titulo + ' · Versão ' + doc.versao + ' · #' + doc.id + (doc.arquivado ? ' (histórico)' : ''),
+    }))
 }

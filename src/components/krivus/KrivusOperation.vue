@@ -8,7 +8,9 @@
       </div>
       <div class="meta-row">
         <span v-if="client.data_inicio" class="meta-item"><q-icon name="calendar_today" /> Desde {{ formatDate(client.data_inicio) }}</span>
-        <span v-if="Number(client.mensalidade)" class="meta-item"><q-icon name="payments" /> {{ formatCurrency(client.mensalidade) }}/mês</span>
+        <span v-if="Number(client.mensalidade)" class="meta-item"><q-icon name="payments" /> {{ formatCurrency(client.mensalidade) }}/mês
+          <template v-if="client.dia_vencimento"> · Dia {{ client.dia_vencimento }}</template>
+        </span>
         <span v-if="client.contato_nome" class="meta-item"><q-icon name="person_outline" /> {{ client.contato_nome }}</span>
         <a class="meta-item" v-if="client.contato_telefone" :href="'tel:' + client.contato_telefone"><q-icon name="call" /> {{ client.contato_telefone }}</a>
         <a class="meta-item" v-if="client.contato_email" :href="'mailto:' + client.contato_email"><q-icon name="mail" /> {{ client.contato_email }}</a>
@@ -29,7 +31,7 @@
     <section v-if="section === 'tarefas'" id="sec-tarefas" class="op-panel kr-surface">
       <header class="section-header">
         <h2>Tarefas</h2>
-        <q-btn unelevated no-caps icon="add" label="Nova tarefa" color="primary" @click="openNewTask" />
+        <q-btn unelevated no-caps icon="add" label="Nova tarefa" color="primary" @click="taskDialog.open({ fase: client.fase, titulo: '' })" />
       </header>
       <template v-if="tasks.length">
         <div class="progress-row">
@@ -50,6 +52,8 @@
               <span v-if="task.decisao">Vinculada a uma decisão</span>
             </div>
           </div>
+          <q-btn v-if="!task.concluida" flat round icon="edit" :aria-label="'Editar tarefa ' + task.titulo"
+            :disable="!!busyTask" @click="taskDialog.open(task)" />
           <q-btn v-if="!task.decisao && !task.concluida" flat round icon="delete_outline" :aria-label="'Remover tarefa ' + task.titulo"
             :loading="busyTask === task.id" @click="confirmRemove('tarefa', task)" />
         </div>
@@ -146,7 +150,7 @@
       <p v-else class="op-empty">Registre reuniões, conquistas e etapas importantes da jornada deste cliente.</p>
     </section>
 
-    <q-dialog v-model="editClientDialog" persistent aria-label="Editar cliente">
+    <q-dialog v-model="editClientDialog" :persistent="savingClient" aria-label="Editar cliente">
       <q-card class="edit-dialog">
         <q-form v-if="editForm" @submit="saveClient" class="edit-layout">
           <q-card-section class="row items-center justify-between">
@@ -159,7 +163,7 @@
             <q-input v-model="editForm.projeto" label="Projeto" maxlength="180" outlined />
             <div class="form-line">
               <q-select v-model="editForm.status" :options="[{label:'Ativo',value:'ativo'},{label:'Pausado',value:'pausado'},{label:'Encerrado',value:'encerrado'}]"
-                emit-value map-options label="Situação" outlined />
+                emit-value map-options label="Estado do cadastro" outlined />
               <q-checkbox v-model="editForm.aguardando_cliente" label="Aguardando cliente" />
             </div>
             <div class="swatches">
@@ -182,30 +186,21 @@
             </div>
             <q-input v-model="editForm.endereco" label="Endereço" maxlength="300" outlined />
             <strong>Contrato e cobrança</strong>
-            <div class="form-line">
-              <q-input v-model="editForm.data_inicio" label="Início do contrato" type="date" stack-label outlined />
-              <q-input v-model="editForm.mensalidade" label="Mensalidade" prefix="R$" type="number" step="0.01" min="0" inputmode="decimal"
-                outlined lazy-rules hide-bottom-space :rules="[v => /^\d{1,8}(\.\d{1,2})?$/.test(v) || 'Informe um valor com até 2 casas decimais ou 0.']" />
+            <div :class="{ 'form-line': client.data_fim }">
+              <q-input v-model="editForm.data_inicio" label="Início do contrato" type="date" :max="client.data_fim || undefined" stack-label clearable outlined />
+              <div v-if="client.data_fim" class="op-sub">Fim do contrato em {{ formatDate(client.data_fim) }}</div>
             </div>
-            <q-expansion-item ref="tierEditor" v-model="showTiers" label="Faixas de cobrança" icon="stacked_bar_chart" class="tier-editor">
-              <p>Informe as faixas do contrato. Cada faixa começa onde a anterior termina. Deixe o limite final em branco se não houver teto.</p>
-              <div v-for="(tier, idx) in editForm.billing_tiers" :key="idx" class="tier-row">
-                <div class="row items-center justify-between">
-                  <b>Faixa {{ idx + 1 }}</b>
-                  <q-btn flat round dense icon="delete_outline" :aria-label="'Excluir faixa ' + (idx + 1)" @click="removeTier(idx)" />
-                </div>
-                <div class="form-line">
-                  <q-input v-model.number="tier.faturamento_min" label="De" prefix="R$" type="number" min="0" step="0.01" outlined dense />
-                  <q-input :model-value="tier.faturamento_max" label="Até" prefix="R$" type="number" min="0" step="0.01" outlined dense
-                    :placeholder="idx === editForm.billing_tiers.length - 1 ? 'Sem limite' : ''"
-                    @update:model-value="v => tier.faturamento_max = (v === '' || v === null) ? null : Number(v)" />
-                  <q-select v-model="tier.tipo" label="Cálculo" :options="[{label:'Fixo',value:'fixo'},{label:'Percentual',value:'percentual'}]"
-                    emit-value map-options outlined dense />
-                  <q-input v-model.number="tier.valor" label="Valor" :prefix="tier.tipo === 'percentual' ? '%' : 'R$'" type="number" min="0" step="0.01" outlined dense />
-                </div>
-              </div>
-              <q-btn flat icon="add" label="Adicionar faixa" color="primary" no-caps @click="addTier" />
-            </q-expansion-item>
+            <div class="form-line">
+              <q-input v-model="editForm.mensalidade" label="Mensalidade fixa" prefix="R$" inputmode="decimal"
+                outlined lazy-rules hide-bottom-space :rules="[v => readAmount(v) !== null || 'Informe a mensalidade, como 1.500,00, ou zero.']" />
+              <q-input v-model="editForm.dia_vencimento" label="Dia do vencimento" inputmode="numeric" maxlength="2"
+                outlined lazy-rules hide-bottom-space :rules="[v => /^(0?[1-9]|1\d|2[0-8])$/.test(v) || 'Escolha um dia de 1 a 28.']" />
+            </div>
+            <div class="op-sub" role="status">
+              A mensalidade vence no mês seguinte ao serviço, entre os dias 1 e 28.
+              <b v-if="!editForm.data_inicio && readAmount(editForm.mensalidade) > 0">Informe o início para gerar as mensalidades.</b>
+              <template v-else>Use zero se o contrato não tiver mensalidade.</template>
+            </div>
             <strong>Contas vinculadas</strong>
             <div v-if="loadingAccounts" role="status">Carregando contas…</div>
             <div v-else-if="accountsError" role="alert">Não foi possível listar as contas dos canais.
@@ -225,7 +220,7 @@
             </template>
           </q-card-section>
           <q-card-actions align="right" class="q-pa-md">
-            <div v-if="tierError || editError" class="text-negative full-width q-mb-sm" role="alert">{{ tierError || editError }}</div>
+            <div v-if="editError" class="text-negative full-width q-mb-sm" role="alert">{{ editError }}</div>
             <q-btn flat no-caps label="Cancelar" v-close-popup :disable="savingClient" />
             <q-btn unelevated no-caps label="Salvar alterações" color="primary" :loading="savingClient" type="submit" />
           </q-card-actions>
@@ -233,24 +228,31 @@
       </q-card>
     </q-dialog>
 
-    <q-dialog v-model="moveStageDialog" :persistent="savingStage" aria-label="Mover estágio">
+    <q-dialog v-model="moveStageDialog" :persistent="savingStage" aria-label="Mover estágio" @hide="clearStageLink">
       <q-card class="op-dialog">
         <q-form @submit="moveStage">
           <q-card-section class="fields">
             <div>
               <div class="text-h6">Mover estágio</div>
-              <span class="op-sub">{{ client.nome }}</span>
+              <span class="op-sub">{{ client.nome }} · {{ stageLabel }}</span>
             </div>
-            <q-select v-model="targetStage" :options="stages" emit-value map-options outlined autofocus label="Estágio comercial"
+            <q-select v-model="targetStage" :options="availableStages" emit-value map-options outlined autofocus label="Novo estágio"
               lazy-rules="ondemand" hide-bottom-space :rules="[v => (!!v && v !== client.current_stage) || 'Selecione um novo estágio.']" />
-            <q-input v-if="requiresProof" v-model="evidence" outlined label="Evidência" type="textarea" autogrow
-              :hint="targetStage === 'proposta_enviada' ? 'Informe a data, o canal e a versão enviada.' : 'Informe a data, o canal e a referência da via assinada.'"
-              lazy-rules :rules="[required]" />
-            <div class="op-sub">A mudança cria um marco na jornada. <b v-if="targetStage === 'encerrado'">O cadastro também será encerrado.</b></div>
+            <template v-if="proofHint">
+              <q-input v-model="evidence" outlined label="Evidência" type="textarea" rows="3" aria-describedby="proof-hint"
+                @update:model-value="stageError = ''" aria-required="true" lazy-rules hide-bottom-space
+                :rules="[v => !!v?.trim() || 'Registre a evidência antes de mudar o estágio.']" />
+              <div id="proof-hint" class="op-sub">Informe a data, o canal e {{ proofHint }}.</div>
+            </template>
+            <div class="op-sub">A mudança cria um marco na jornada.
+              <b v-if="targetStage === 'encerrado'">O cadastro também será encerrado.</b>
+              <b v-else-if="client.status === 'encerrado'">O cadastro continuará encerrado.</b>
+            </div>
+            <div v-if="stageError" role="alert" class="text-negative">{{ stageError }}</div>
           </q-card-section>
           <q-card-actions align="right" class="q-pa-md">
             <q-btn flat no-caps label="Cancelar" :disable="savingStage" v-close-popup />
-            <q-btn unelevated no-caps color="primary" label="Confirmar" :loading="savingStage" type="submit" />
+            <q-btn unelevated no-caps color="primary" label="Mover estágio" :loading="savingStage" type="submit" />
           </q-card-actions>
         </q-form>
       </q-card>
@@ -357,32 +359,7 @@
       </q-card>
     </q-dialog>
 
-    <q-dialog v-model="newTaskDialog" :persistent="savingTask" aria-label="Nova tarefa">
-      <q-card class="op-dialog">
-        <q-form @submit="saveTask">
-          <q-card-section class="fields">
-            <div>
-              <div class="text-h6">Nova tarefa</div>
-              <span class="op-sub">{{ client.nome }}</span>
-            </div>
-            <q-input v-model="newTask.titulo" label="Título" maxlength="200" outlined autofocus lazy-rules hide-bottom-space
-              placeholder="Ex. Revisar a proposta comercial" :rules="[v => !!v?.trim() || 'Dê um título à tarefa.']" />
-            <q-input v-model="newTask.responsavel_label" outlined label="Responsável (opcional)" maxlength="120" />
-            <q-input v-model="newTask.prazo" clearable type="date" label="Prazo (opcional)" stack-label outlined />
-            <div class="row items-center q-gutter-xs">
-              <q-btn v-for="day in quickDates" :key="day.value" no-caps dense color="primary" :outline="newTask.prazo !== day.value"
-                :aria-pressed="newTask.prazo === day.value" :label="day.label" class="q-px-sm"
-                @click="newTask.prazo = day.value" />
-            </div>
-            <div class="op-sub" v-if="newTask.prazo && newTask.prazo < quickDates[0].value" role="status">Essa tarefa já ficará em atraso.</div>
-          </q-card-section>
-          <q-card-actions align="right" class="q-pa-md">
-            <q-btn flat no-caps label="Cancelar" :disable="savingTask" v-close-popup />
-            <q-btn unelevated no-caps color="primary" label="Criar tarefa" :loading="savingTask" type="submit" />
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
+    <KrivusTaskDialog ref="taskDialog" :slug="client.slug" :client-name="client.nome" @saved="emit('refresh')" />
 
     <q-dialog v-model="newInteractionDialog" :persistent="savingInteraction" aria-label="Registrar interação">
       <q-card class="op-dialog">
@@ -413,7 +390,8 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import KrivusTaskDialog from './KrivusTaskDialog.vue'
 import { useQuasar } from 'quasar'
 import KrivusService from 'src/services/KrivusService'
 import { api } from 'src/boot/axios'
@@ -421,7 +399,7 @@ import SbKpiCard from 'src/components/common/SbKpiCard.vue'
 import SbKpiGrid from 'src/components/common/SbKpiGrid.vue'
 import SbBadge from 'src/components/common/SbBadge.vue'
 import SbCard from 'src/components/common/SbCard.vue'
-import { phaseOptions, safeLink, apiError, datesFromToday } from './journey'
+import { phaseOptions, safeLink, apiError, datesFromToday, readAmount } from './journey'
 
 const props = defineProps({
   client: { type: Object, required: true },
@@ -432,6 +410,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['refresh','newDocument','wizard','openDocument','complete'])
 const route = useRoute()
+const router = useRouter()
 const $q = useQuasar()
 const client = computed(() => props.client)
 const timeseries = ref([])
@@ -459,13 +438,14 @@ const gmvSparkline = computed(() => timeseries.value.map((r) => r.gmv))
 const ordersSparkline = computed(() => timeseries.value.map((r) => r.orders))
 
 const stages = [
-  { value: 'lead', label: 'Lead' },
-  { value: 'proposta_enviada', label: 'Proposta Enviada' },
-  { value: 'contrato_assinado', label: 'Contrato Assinado' },
+  { value: 'lead', label: 'Primeiro contato' },
+  { value: 'proposta_enviada', label: 'Proposta enviada' },
+  { value: 'em_assinatura', label: 'Em assinatura' },
+  { value: 'contrato_assinado', label: 'Contrato assinado' },
   { value: 'diagnostico', label: 'Diagnóstico' },
-  { value: 'setup_implementacao', label: 'Setup & Implementação' },
+  { value: 'setup_implementacao', label: 'Implantação' },
   { value: 'entregue', label: 'Entregue' },
-  { value: 'gestao_continua', label: 'Gestão Contínua' },
+  { value: 'gestao_continua', label: 'Gestão contínua' },
   { value: 'encerrado', label: 'Encerrado' },
 ]
 
@@ -519,8 +499,6 @@ const editForm = ref(null)
 const savingClient = ref(false)
 const loadingAccounts = ref(false)
 const accountsError = ref(false)
-const tierEditor = ref(null)
-const showTiers = ref(false)
 const editError = ref('')
 const mlAccounts = ref([])
 const shopeeAccounts = ref([])
@@ -542,13 +520,13 @@ async function loadAccounts() {
 
 function openEditClient() {
   editError.value = ''
-  showTiers.value = false
   editForm.value = {
     nome: client.value.nome,
     projeto: client.value.projeto,
     aguardando_cliente: client.value.aguardando_cliente,
     data_inicio: client.value.data_inicio,
-    mensalidade: client.value.mensalidade,
+    mensalidade: String(client.value.mensalidade ?? '0.00').replace('.', ','),
+    dia_vencimento: client.value.dia_vencimento ?? 7,
     status: client.value.status,
     cor_hex: client.value.cor_hex,
     cnpj: client.value.cnpj || '',
@@ -557,7 +535,6 @@ function openEditClient() {
     contato_nome: client.value.contato_nome || '',
     contato_email: client.value.contato_email || '',
     contato_telefone: client.value.contato_telefone || '',
-    billing_tiers: JSON.parse(JSON.stringify(client.value.billing_tiers || [])),
     ml_accounts: client.value.ml_accounts?.slice() ?? (client.value.ml_accounts_detail || []).map((a) => a.id),
     shopee_accounts: client.value.shopee_accounts?.slice() ?? (client.value.shopee_accounts_detail || []).map((a) => a.id),
   }
@@ -565,48 +542,16 @@ function openEditClient() {
   if (!loadingAccounts.value) loadAccounts()
 }
 
-// Editor de faixas de cobrança — validação espelha validate_billing_tiers do backend
-function addTier() {
-  const tiers = editForm.value.billing_tiers
-  const lastMax = tiers.length ? tiers[tiers.length - 1].faturamento_max : null
-  tiers.push({ faturamento_min: lastMax ?? 0, faturamento_max: null, tipo: 'percentual', valor: null })
-}
-function removeTier(idx) { editForm.value.billing_tiers.splice(idx, 1) }
-
-const tierError = computed(() => {
-  const tiers = editForm.value?.billing_tiers || []
-  if (!tiers.length) return ''
-  const sorted = [...tiers].sort((a, b) => (a.faturamento_min || 0) - (b.faturamento_min || 0))
-  if ((sorted[0].faturamento_min || 0) !== 0) return 'A primeira faixa precisa começar em R$ 0.'
-  for (let i = 0; i < sorted.length; i++) {
-    const { faturamento_min: min, faturamento_max: max, valor } = sorted[i]
-    if (!Number.isFinite(min) || min < 0) return 'Informe o início de cada faixa.'
-    if (max != null && (!Number.isFinite(max) || max <= min)) return 'O limite de cada faixa deve ser maior que o início.'
-    if (!Number.isFinite(valor) || valor < 0) {
-      return 'Toda faixa precisa de um valor.'
-    }
-    if (i < sorted.length - 1) {
-      if (sorted[i].faturamento_max == null) return 'Só a última faixa pode ficar sem limite superior.'
-      if (sorted[i + 1].faturamento_min !== sorted[i].faturamento_max) {
-        return 'Cada faixa precisa começar exatamente onde a anterior termina.'
-      }
-    }
-  }
-  return ''
-})
-
 async function saveClient() {
   if (savingClient.value) return
-  if (tierError.value) {
-    showTiers.value = true
-    await nextTick()
-    tierEditor.value?.$el.scrollIntoView({ block: 'start' })
-    return
-  }
   editError.value = ''
   savingClient.value = true
   try {
-    const payload = { ...editForm.value, data_inicio: editForm.value.data_inicio || null }
+    const form = editForm.value
+    const payload = {
+      ...form, nome: form.nome.trim(), data_inicio: form.data_inicio || null,
+      mensalidade: readAmount(form.mensalidade).toFixed(2), dia_vencimento: Number(form.dia_vencimento),
+    }
     if (loadingAccounts.value || accountsError.value) {
       delete payload.ml_accounts
       delete payload.shopee_accounts
@@ -686,28 +631,49 @@ function renderEvolutionChart(chart) {
 
 const moveStageDialog = ref(false)
 const savingStage = ref(false)
-const targetStage = ref('')
+const targetStage = ref(null)
 const stageLabel = computed(() => 'Estágio · ' + (stages.find(s => s.value === client.value.current_stage)?.label || 'A definir'))
 const evidence = ref('')
-const requiresProof = computed(() => ['contrato_assinado','proposta_enviada'].includes(targetStage.value))
+const availableStages = computed(() => stages.filter(s => s.value !== client.value.current_stage))
+const stageError = ref('')
+const proofHint = computed(() => ({
+  proposta_enviada: 'a versão da proposta enviada',
+  em_assinatura: 'a evidência de aceite da proposta antes da assinatura',
+  contrato_assinado: 'a referência da via assinada',
+})[targetStage.value])
 
 function openStage() {
-  targetStage.value = client.value.current_stage
+  targetStage.value = null
+  stageError.value = ''
   evidence.value = ''
   moveStageDialog.value = true
 }
-watch(targetStage, () => { evidence.value = '' })
+watch(targetStage, () => {
+  evidence.value = ''
+  stageError.value = ''
+})
+watch(() => route.query.acao, action => {
+  if (action !== 'estagio') return
+  openStage()
+  targetStage.value = availableStages.value.find(stage => stage.value === route.query.destino)?.value || null
+}, { immediate: true })
+
+function clearStageLink() {
+  if (route.params.slug === client.value.slug && route.query.acao === 'estagio') {
+    router.replace({ query: { ...route.query, acao: undefined, destino: undefined } })
+  }
+}
 
 async function moveStage() {
-  if (savingStage.value || !targetStage.value || targetStage.value === client.value.current_stage || (requiresProof.value && !evidence.value.trim())) return
+  if (savingStage.value || !targetStage.value || targetStage.value === client.value.current_stage || (proofHint.value && !evidence.value.trim())) return
   savingStage.value = true
   try {
-    await KrivusService.updateStage(client.value.slug, targetStage.value, evidence.value)
+    await KrivusService.updateStage(client.value.slug, targetStage.value, evidence.value.trim())
     moveStageDialog.value = false
     emit('refresh')
     $q.notify({ type: 'positive', message: 'Estágio atualizado e marco registrado.' })
   } catch (e) {
-    $q.notify({ type: 'negative', message: apiError(e, 'Não foi possível registrar a mudança. Verifique os dados.') })
+    stageError.value = apiError(e, 'Não foi possível registrar a mudança. Verifique os dados.')
   } finally {
     savingStage.value = false
   }
@@ -818,31 +784,8 @@ function addLink() {
 function removeLink(idx) { activeMilestone.value.links.splice(idx, 1) }
 
 // Tarefas
-const newTaskDialog = ref(false)
-const newTask = ref({ titulo: '', prazo: '' })
-const savingTask = ref(false)
+const taskDialog = ref(null)
 const busyTask = ref(null)
-
-function openNewTask() {
-  quickDates.value = datesFromToday()
-  newTask.value = { titulo: '', prazo: '', responsavel_label: '' }
-  newTaskDialog.value = true
-}
-
-async function saveTask() {
-  if (savingTask.value) return
-  savingTask.value = true
-  try {
-    await KrivusService.createTask(client.value.slug, { ...newTask.value, prazo: newTask.value.prazo || null, fase:client.value.fase })
-    emit('refresh')
-    newTaskDialog.value = false
-    $q.notify({ type: 'positive', message: 'Tarefa criada!' })
-  } catch (e) {
-    $q.notify({ type: 'negative', message: apiError(e, 'Erro ao criar tarefa.') })
-  } finally {
-    savingTask.value = false
-  }
-}
 
 async function toggleTask(task, concluida) {
   if (busyTask.value) return
@@ -1005,10 +948,6 @@ a.meta-item { color: #087968; text-underline-offset: 3px; }
 .fields { display: grid; gap: 16px; padding: 20px; grid-template-columns: minmax(0,1fr); }
 .form-line { display: grid; gap: 14px; grid-template-columns: repeat(2,minmax(0, 1fr)); align-items: start; }
 .edit-client-body > strong { border-top: 1px solid #e0e7ed; padding-top: 16px; }
-.tier-editor { background: #f5f7fa; padding: 4px; border-radius: 12px; }
-.tier-editor p, .tier-row { padding: 10px; margin: 0 0 8px; font-size: 13px; }
-.tier-row { background: white; border-radius: 8px; }
-.tier-row .row { margin-bottom: 10px; }
 .swatches { gap: 10px; }
 .color-swatch { width: 28px; height: 28px; border-radius: 50%; padding: 0; color: white; }
 .color-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #10283a; }
@@ -1025,8 +964,13 @@ a.meta-item { color: #087968; text-underline-offset: 3px; }
   .op-nav { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 5px; }
   .op-nav button { font-size: 13px; padding: 6px 8px; gap: 5px; }
   .op-nav span { margin-left: auto; }
+  .op-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .op-actions .q-btn { min-height: 44px; padding-inline: 6px; font-size: 13px; }
   .op-actions > :last-child { margin-left: 0; }
-  .op-actions { gap: 4px; }
+  .op-actions > :nth-child(2) { grid-column: 1/-1; grid-row: 1; background: #fcf2f6; }
+  .op-actions :deep(.q-icon.on-left) { margin-right: 5px; }
+  .task-item { align-items: flex-start; gap: 0; }
+  .task-info { padding-top: 8px; }
   .operation-intro, .drawer-inner, .fields { padding: 14px; }
   .drawer-inner .fields { padding: 0; }
   .milestone-item { gap: 8px; padding-inline: 0; }
@@ -1034,12 +978,10 @@ a.meta-item { color: #087968; text-underline-offset: 3px; }
 }
 @media (max-width: 490px) {
   .form-line { grid-template-columns: minmax(0,1fr); }
-  .tier-row .form-line { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   .section-header h2 { font-size: 18px; }
 }
 @media (max-width: 370px) {
   .op-nav .q-icon { display: none; }
-  .tier-row .form-line { grid-template-columns: minmax(0,1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .op-panel { animation: none; }

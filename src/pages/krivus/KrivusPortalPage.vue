@@ -11,6 +11,10 @@
         </svg>
         <h1>{{ client?.nome || 'Portal do cliente' }}</h1>
         <p>Entregas da consultoria</p>
+        <div class="search" v-if="client?.entregas.length > 4">
+          <q-icon name="search" size="21px" />
+          <input type="search" v-model="query" aria-label="Buscar nas entregas" placeholder="Buscar nas entregas" />
+        </div>
       </div>
     </header>
     <section aria-live="polite">
@@ -24,14 +28,21 @@
         <h2>Nenhuma entrega disponível</h2>
         <p>Os materiais liberados pela Krivus aparecerão aqui.</p>
       </article>
-      <article v-for="item in client?.entregas" :key="item.id" class="delivery">
+      <article v-else-if="!items.length" class="empty">
+        <h2>Nenhuma entrega encontrada</h2>
+        <button @click="query = ''">Limpar busca</button>
+      </article>
+      <article v-for="item in items" :key="item.id" class="delivery">
         <q-icon name="picture_as_pdf" class="pdf-icon" size="26px" />
         <small>Versão {{ item.versao }} · {{ dateLabel(item.liberada_em) }}</small>
         <h2>{{ item.titulo }}</h2>
-        <button :disabled="opening !== null" :aria-expanded="preview?.id === item.id" @click="open(item)">
+        <button class="read" :disabled="opening !== null" :aria-expanded="preview?.id === item.id" @click="open(item)">
           {{ preview?.id === item.id ? 'Fechar documento' : opening === item.id ? 'Abrindo…' : 'Abrir documento' }}
           <q-icon :name="preview?.id === item.id ? 'expand_less' : 'expand_more'" />
         </button>
+        <div v-if="unavailable === item.id" class="problem" role="alert">
+          Este documento não abriu. Tente novamente ou atualize as entregas.
+        </div>
         <template v-if="preview?.id === item.id">
           <a :href="preview.url" :download="item.titulo + '.pdf'" rel="noreferrer">Baixar PDF</a>
           <a :href="preview.url" target="_blank" rel="noopener noreferrer">Abrir em outra aba <q-icon name="open_in_new" /></a>
@@ -43,13 +54,17 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from 'src/boot/axios'
 import KrivusLogo from 'src/components/landing/KrivusLogo.vue'
 
 const route = useRoute()
 const client = ref(null)
+const query = ref('')
+const unavailable = ref(null)
+const fold = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+const items = computed(() => (client.value?.entregas || []).filter(item => fold(item.titulo).includes(fold(query.value))))
 const loading = ref(true)
 const problem = ref('')
 const preview = ref(null)
@@ -81,6 +96,8 @@ async function load() {
   close()
   opening.value = null
   client.value = null
+  query.value = ''
+  unavailable.value = null
   problem.value = ''
   loading.value = true
   try {
@@ -103,17 +120,19 @@ async function open(item) {
   if (preview.value?.id === item.id) return close()
   close()
   const { signal } = controller
+  unavailable.value = null
   opening.value = item.id
   try {
     const response = await request('entregas/' + item.id + '/pdf/')
+    if (response.status === 404 || response.status === 403) {
+      if (!signal.aborted) await load()
+      return
+    }
     if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) throw new Error()
     const pdf = await response.blob()
     if (!signal.aborted) preview.value = { id: item.id, url: URL.createObjectURL(pdf) }
   } catch {
-    if (!signal.aborted) {
-      client.value = null
-      problem.value = 'Entrega indisponível. Atualize a lista para conferir o acesso.'
-    }
+    if (!signal.aborted) unavailable.value = item.id
   } finally {
     if (!signal.aborted) opening.value = null
   }
@@ -158,4 +177,15 @@ iframe { margin-top:16px; background:#edf2f4; border-radius:12px; }
 @keyframes reveal { from { opacity:0;transform:translateY(8px); } }
 @keyframes drift { from { opacity:0;transform:translateX(5%); } }
 @media(max-width:600px) { article { padding:18px; } .pdf-icon { font-size:18px!important; padding:10px; } }
+.search { padding:0 14px; margin:20px 0 0; max-width:420px; display:flex; align-items:center; gap:9px; background:white; color:#173349; border-radius:12px; }
+.search input { flex:1; min-width:0; border:none; color:inherit; font-size:16px; min-height:46px; background:none; }
+.delivery .read { padding:0 16px; margin-top:12px; border-radius:10px; background:#9d2050; color:white; gap:12px; }
+.delivery .read:not(:disabled):hover { background:#76183e; text-decoration:none; }
+.delivery .read[aria-expanded=true] { background:#eaf1f5; color:#203b50; }
+.portal :is(a,button):focus-visible { outline:3px solid #ef8cb4; outline-offset:3px; }
+.problem { color:#9d2050; margin-top:12px; }
+@media(max-width:500px) {
+  .delivery .read { width:100%; justify-content:space-between; margin-right:0; }
+  .delivery a { font-size:13px; }
+}
 </style>

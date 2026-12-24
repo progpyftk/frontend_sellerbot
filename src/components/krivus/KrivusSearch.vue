@@ -14,7 +14,7 @@
       </div>
       <div id="kr-results" role="listbox" aria-label="Resultados">
         <button v-for="(item,i) in items" :key="item.path" :id="'kr-option-'+i" role="option"
-          :aria-selected="i === index" tabindex="-1" @click="choose(item)" @pointermove="index=i">
+          :aria-selected="i === index" tabindex="-1" @click="choose(item)" @pointerenter="index=i">
           <q-icon :name="item.icon" size="21px"/>
           <span>{{ item.label }}<small v-if="item.note">{{ item.note }}</small></span>
           <q-icon v-if="i === index" name="keyboard_return" class="q-ml-auto" />
@@ -40,7 +40,7 @@ const index=ref(0)
 const mac=/Mac|iPhone|iPad/.test(navigator.platform)
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 const catalog=computed(()=>[
-  ...props.clients.map(c=>({label:c.nome,note:[phaseName(c.fase),c.projeto].filter(Boolean).join(' · '),icon:'business',path:'/krivus/'+c.slug})),
+  ...props.clients.map(c=>({label:c.nome,note:[c.situacao_label,phaseName(c.fase),c.projeto].filter(Boolean).join(' · '),icon:'business',path:'/krivus/'+c.slug})),
   ...props.menu.map(m=>({...m,path:router.resolve({name:m.name}).path})),
   {label:'Quadro',icon:'view_kanban',path:'/krivus/pipeline'},
   {label:'Indicadores',icon:'insights',path:'/krivus?visao=indicadores'},

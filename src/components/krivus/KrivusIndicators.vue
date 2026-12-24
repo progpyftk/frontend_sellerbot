@@ -2,7 +2,7 @@
   <section>
     <div class="row items-center justify-between q-mb-md">
       <h2>Desempenho</h2>
-      <q-select v-model="days" :options="[7, 30, 90]" :option-label="n => 'Últimos ' + n + ' dias'" dense outlined />
+      <q-select aria-label="Período de desempenho" v-model="days" :options="[7, 30, 90]" :option-label="n => 'Últimos ' + n + ' dias'" dense outlined />
     </div>
     <q-skeleton v-if="loading" height="110px" />
     <template v-else-if="stats">
@@ -12,7 +12,18 @@
         <SbKpiCard label="Anúncios ativos" variant="indigo" :value="valueOf(stats.active_items_total)" sub="Mercado Livre" />
         <SbKpiCard label="Mensalidades ativas" variant="green" :value="money(stats.receita_consultoria_mensal)" />
       </SbKpiGrid>
+      <div class="row items-center justify-between q-mt-lg">
+        <h2>Situação da carteira</h2>
+        <router-link class="to-board" to="/krivus/pipeline">Ver quadro <q-icon name="arrow_forward" /></router-link>
+      </div>
+      <nav class="distribution" aria-label="Filtrar carteira por situação">
+        <router-link v-for="item in stats.situation_distribution" :key="item.situacao"
+          :to="{name:'krivus-overview',query:{situacao:item.situacao}}">
+          {{ item.label }} <strong>{{ item.total }}</strong>
+        </router-link>
+      </nav>
       <h2>Estágios operacionais</h2>
+      <p class="kr-muted">Os totais de desempenho e os estágios excluem cadastros pausados ou encerrados.</p>
       <section class="stages kr-surface">
         <div v-for="stage in stats.stage_distribution" :key="stage.stage">
           <button :aria-expanded="opened === stage.stage" :disabled="!stage.total"
@@ -91,4 +102,9 @@ button:enabled:hover,button[aria-expanded=true] { background:#f6f9fb; }
 .people { display:flex; flex-wrap:wrap; gap:12px; animation:kr-reveal .25s; }
 .people a { color:var(--kr-wine); font-weight:650; padding:12px; }
 @media(max-width:600px){ .stages { padding:6px; } button { gap:6px; font-size:12px; } }
+.distribution { display:flex; flex-wrap:wrap; gap:8px; }
+.distribution a { display:flex; flex:1 1 148px; justify-content:space-between; align-items:center; gap:8px; min-height:48px; padding:8px 14px; background:white; border:1px solid var(--kr-line); border-radius:12px; color:var(--kr-ink); font-weight:700; text-decoration:none; }
+.distribution a:hover { border-color:var(--kr-wine); }
+.distribution strong { font-size:18px; color:var(--kr-wine); }
+.to-board { font-weight:700; color:var(--kr-wine); text-decoration:none; padding-block:12px; }
 </style>

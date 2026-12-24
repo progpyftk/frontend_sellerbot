@@ -1,5 +1,5 @@
 <template>
-  <q-dialog :model-value="show" :persistent="!!saving" @update:model-value="close" @hide="clear" :aria-label="heading">
+  <q-dialog :maximized="$q.screen.lt.sm" :model-value="show" :persistent="!!saving" @update:model-value="close" @hide="clear" :aria-label="heading">
     <q-card class="kr-dialog document" :aria-busy="!!saving">
       <q-card-section class="head">
         <div class="col">
@@ -18,8 +18,17 @@
           lazy-rules hide-bottom-space :rules="[v => !!v?.trim() || 'Informe o título do documento.']" />
         <div class="fields">
           <q-select v-model="form.fase" outlined dense label="Etapa" :options="phaseOptions" map-options emit-value />
-          <q-select v-model="form.tipo" outlined dense label="Tipo" :options="types" map-options emit-value :disable="!!revision" />
+          <q-select v-model="form.tipo" outlined dense label="Tipo" :options="documentTypes" map-options emit-value :disable="!!revision" />
         </div>
+        <template v-if="dependent">
+          <q-select v-if="origins.length" :model-value="originId" @update:model-value="form.documento_origem = $event"
+            :options="origins" outlined label="Contrato de origem" emit-value map-options
+            :hint="originHint" />
+          <p v-else role="status" class="warning notice">
+            Primeiro, finalize um contrato ou termo de adesão deste cliente.
+            {{ kind === 'text' ? 'Enquanto isso, salve o texto como rascunho.' : '' }}
+          </p>
+        </template>
         <div v-if="!form.id" class="kinds" role="group" aria-label="Origem do documento">
           <button v-for="option in kinds" :key="option.value" type="button" :aria-pressed="kind === option.value"
             @click="kind = option.value; error = ''">
@@ -37,14 +46,14 @@
         <div v-else-if="kind === 'url'">
           <q-input v-model="form.url_externa" type="url" dense outlined label="Endereço do documento" maxlength="1500"
             placeholder="https://" lazy-rules :rules="[v => !!secureLink(v) || 'Informe um endereço completo que comece com https://.']" />
-          <p>Somente a equipe pode abrir links externos. Para compartilhar no portal, use uma cópia em PDF.</p>
+          <p>Somente a equipe pode abrir links externos.</p>
         </div>
         <template v-else>
           <TipTapEditor v-model="form.content" placeholder="Escreva o documento…" />
           <p v-if="hint" class="warning" role="status">{{ hint }}</p>
         </template>
         <p class="privacy"><q-icon name="lock_outline" size="17px" />
-          {{ kind === 'text' ? 'Ao finalizar, o documento fica privado e só pode ser alterado em uma nova revisão.' : 'Salvar no acervo mantém o documento privado.' }}
+          <span>{{ privacy }} {{ kind === 'text' ? 'Depois de finalizar, crie uma revisão para alterar o texto.' : '' }}</span>
         </p>
       </q-card-section>
 
@@ -52,10 +61,13 @@
         <div class="line">
           <strong>Versão {{ form.versao }} · {{ form.arquivado ? 'Histórico' : form.status === 'finalizado' ? 'Finalizado' : 'Rascunho' }}</strong>
           <q-space />
-          <q-btn v-if="pdf" flat no-caps icon="download" label="Baixar PDF" tag="a" :href="pdf" :download="form.titulo + '.pdf'" />
+          <q-btn v-if="pdf && (form.tipo !== 'recibo_pagamento' || form.status === 'finalizado')" flat no-caps icon="download" label="Baixar PDF" tag="a" :href="pdf" :download="form.titulo + '.pdf'" />
           <q-btn v-if="!form.arquivado" outline no-caps color="primary" :disable="!!saving"
             :label="canEdit ? 'Editar' : 'Nova revisão'" @click="edit" />
         </div>
+        <p v-if="form.documento_origem_titulo" class="notice">
+          <q-icon name="link" size="18px" /> Contrato de origem · <strong>{{ form.documento_origem_titulo }}</strong>
+        </p>
         <p v-if="form.resumo">{{ form.resumo }}</p>
         <q-btn v-if="secureLink(form.url_externa)" outline no-caps label="Abrir original externo" :href="secureLink(form.url_externa)"
           target="_blank" rel="noopener noreferrer" icon-right="open_in_new" />
@@ -74,7 +86,7 @@
           <q-btn v-if="!form.entrega" flat no-caps :disable="!!saving" :label="form.arquivado ? 'Restaurar' : 'Arquivar'"
             @click="classify({ arquivado: !form.arquivado })" />
         </div>
-        <p v-if="form.entrega" class="notice">Para arquivar ou mudar a etapa, revogue a entrega em “Visão do cliente”.</p>
+        <p v-if="form.entrega" class="notice">Para arquivar ou mudar a etapa, revogue a entrega em “Ver como cliente”.</p>
       </q-card-section>
 
       <div v-if="error" role="alert" class="text-negative q-px-md q-py-sm">{{ error }}</div>
@@ -84,7 +96,7 @@
         <q-btn v-if="kind === 'text'" flat no-caps label="Salvar rascunho" :disable="!valid || !!saving"
           :loading="saving === 'rascunho'" @click="save('rascunho')" />
         <q-btn unelevated no-caps color="primary" :label="kind === 'text' ? 'Finalizar' : 'Salvar no acervo'"
-          :loading="saving === 'finalizado'" :disable="!valid || !!hint || !!saving" @click="save('finalizado')" />
+          :loading="saving === 'finalizado'" :disable="!valid || !!hint || !!saving || (dependent && !originId)" @click="save('finalizado')" />
       </q-card-actions>
     </q-card>
   </q-dialog>
@@ -95,9 +107,13 @@ import { computed, ref, onBeforeUnmount } from 'vue'
 import { useQuasar } from 'quasar'
 import TipTapEditor, { confirmDiscard, documentText, reviewHint } from './TipTapEditor.vue'
 import api from 'src/services/KrivusService'
-import { phaseName, phaseOptions, safeLink, apiError } from './journey'
+import { phaseName, phaseOptions, safeLink, apiError, canRelease } from './journey'
+import { contractOptions, documentTypes, needsContract } from 'src/utils/krivusVariables'
 
-const props = defineProps({ client: { type: Object, required: true } })
+const props = defineProps({
+  client: { type: Object, required: true },
+  documents: { type: Array, default: () => [] },
+})
 const emit = defineEmits(['refresh'])
 const $q = useQuasar()
 const show = ref(false)
@@ -116,10 +132,25 @@ const fileError = ref('')
 const error = ref('')
 let generation = 0
 
-const types = Object.entries({
-  proposta: 'Proposta', contrato: 'Contrato', relatorio: 'Relatório', outro: 'Outro',
-  termo_entrega: 'Termo de entrega', termo_adesao: 'Termo de adesão', recibo_pagamento: 'Recibo', nf: 'Nota fiscal',
-}).map(([value, label]) => ({ value, label }))
+const dependent = computed(() => needsContract(form.value.tipo))
+const privacy = computed(() => {
+  const eligible = canRelease({ fase: form.value.fase, tipo: form.value.tipo, status: 'finalizado' })
+  if (!eligible) return 'Documento privado. Este tipo ou etapa não permite entrega no portal.'
+  if (kind.value === 'url') return 'Para entregar no portal, use uma cópia em PDF.'
+  return 'O documento fica privado até você liberar a entrega no portal.'
+})
+const originalId = ref(null)
+const origins = computed(() => contractOptions(props.documents, originalId.value))
+const originId = computed(() => {
+  if (!dependent.value) return null
+  if (origins.value.length === 1) return origins.value[0].value
+  return origins.value.find(o => o.value === form.value.documento_origem)?.value
+})
+const originHint = computed(() => {
+  if (!originId.value) return 'Escolha o contrato de origem para finalizar.'
+  if (originalId.value && originId.value !== originalId.value) return 'Confira a referência no texto. Trocar o vínculo mantém o conteúdo original.'
+  return 'Apenas contratos e termos de adesão finalizados.'
+})
 const kinds = [
   { label: 'Arquivo PDF', icon: 'picture_as_pdf', value: 'pdf' },
   { label: 'Link', icon: 'link', value: 'url' },
@@ -172,6 +203,7 @@ async function selectFile(file) {
     const header = await file.slice(0, 5).text()
     if (upload.value !== file) return
     if (header !== '%PDF-') return rejectFile()
+    if (!form.value.titulo?.trim()) form.value.titulo = file.name.replace(/\.pdf$/i, '').slice(0, 200)
     checking.value = false
   } catch {
     if (upload.value === file) rejectFile()
@@ -196,6 +228,7 @@ onBeforeUnmount(clear)
 
 function create(fase, milestone = null) {
   clear()
+  originalId.value = null
   form.value = { titulo: '', tipo: ['contrato', 'proposta'].includes(fase) ? fase : 'outro', fase, milestone, content: {} }
   kind.value = milestone ? 'text' : 'pdf'
   initial.value = JSON.stringify(form.value)
@@ -215,6 +248,7 @@ function edit() {
 
 function open(doc) {
   clear()
+  originalId.value = doc.documento_origem || null
   form.value = JSON.parse(JSON.stringify(doc))
   kind.value = doc.url_externa ? 'url' : doc.tem_arquivo ? 'pdf' : 'text'
   show.value = true
@@ -241,8 +275,8 @@ async function persist(action, status = 'classify') {
   saving.value = status
   error.value = ''
   try {
-    await action()
-    emit('refresh')
+    const { data } = await action()
+    emit('refresh', data)
     show.value = false
     $q.notify({ type: 'positive', message: status === 'rascunho' ? 'Rascunho salvo.' : 'Acervo atualizado.' })
   } catch (e) {
@@ -257,9 +291,11 @@ function classify(change) {
 }
 
 function save(status) {
-  if (!valid.value || (status === 'finalizado' && hint.value)) return
+  if (!valid.value || (status === 'finalizado' && (hint.value || (dependent.value && !originId.value)))) return
   const { id, titulo, tipo, fase, milestone, content, url_externa } = form.value
   const body = { titulo: titulo.trim(), tipo, fase, status }
+  if (dependent.value && originId.value) body.documento_origem = originId.value
+  else if (!dependent.value && id && originalId.value) body.documento_origem = null
   if (milestone) body.milestone = milestone
   if (revision.value) body.revisao_de = revision.value
   if (kind.value === 'text') body.content = content
@@ -281,8 +317,10 @@ defineExpose({ create, open })
 .head small, .upload small { color: #526979; font-size: 13px; font-weight: 650; }
 .document h2 { font: 800 22px/1.3 Manrope, sans-serif; letter-spacing: -.03em; margin: 4px 0 0; }
 .document p { margin: 0; color: #526979; font-size: 13px; }
-.body { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; overflow-y: auto; padding: 4px 22px 22px; }
+.body { display: grid; align-content: start; flex: 1 1 auto; grid-template-columns: minmax(0,1fr); gap: 16px; overflow-y: auto; padding: 4px 22px 22px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); gap: 16px; }
+.body :deep(.q-field__bottom) { height: auto; padding-inline: 2px; }
+.body :deep(.q-select .q-field__native) { overflow-wrap: anywhere; min-width: 0; }
 .kinds { display: flex; padding: 4px; background: #eff3f7; border-radius: 12px; }
 .kinds button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; font: inherit; color: #526979; font-size: 13px; font-weight: 750; background: none; border: 0; border-radius: 9px; cursor: pointer; padding: 8px 4px; }
 .kinds button:hover, .kinds [aria-pressed=true] { color: #a41e55; }

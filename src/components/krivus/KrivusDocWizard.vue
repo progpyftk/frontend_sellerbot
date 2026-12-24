@@ -1,10 +1,10 @@
 <template>
-  <q-dialog :model-value="model" :persistent="!!action" @update:model-value="close" @hide="reset" :aria-label="headerTitle">
+  <q-dialog :maximized="$q.screen.lt.sm" :model-value="model" :persistent="!!action" @update:model-value="close" @hide="reset" :aria-label="headerTitle">
     <q-card class="kr-dialog wizard-card" :aria-busy="!!action">
       <q-card-section class="top">
         <div class="col">
-          <small>{{ client?.nome }} · {{ phaseName(fase || client?.fase) }}</small>
-          <h2 aria-live="polite">{{ headerTitle }}</h2>
+          <small>{{ client?.nome }} · {{ phaseName(documentPhase) }}</small>
+          <h2 ref="heading" tabindex="-1" aria-live="polite">{{ headerTitle }}</h2>
         </div>
         <q-btn flat round icon="close" aria-label="Fechar" :disable="!!action" @click="close" />
       </q-card-section>
@@ -20,12 +20,17 @@
             Ainda não há modelos para escolher.
             <q-btn flat no-caps label="Criar modelo" color="primary" :to="{ name: 'krivus-templates' }" />
           </div>
-          <q-list v-else>
-            <q-item v-for="t in templates" :key="t.id" clickable :active="template?.id === t.id" @click="pickTemplate(t)">
+          <q-input v-if="templates.length > 4" v-model="search" outlined dense clearable type="search"
+            class="q-mb-md" label="Buscar por nome ou finalidade">
+            <template #prepend><q-icon name="search" /></template>
+          </q-input>
+          <p v-if="templates.length && !filtered.length" role="status">Nenhum modelo encontrado. Tente outro nome.</p>
+          <q-list>
+            <q-item v-for="t in filtered" :key="t.id" clickable :active="template?.id === t.id" @click="pickTemplate(t)">
               <q-item-section avatar><q-icon name="description" /></q-item-section>
               <q-item-section>
                 <q-item-label>{{ t.nome }}</q-item-label>
-                <q-item-label caption>Versão {{ t.versao }} · {{ t.variables?.length || 0 }} campos</q-item-label>
+                <q-item-label caption>{{ typeLabel(t.tipo) }} · Versão {{ t.versao }} · {{ t.variables?.length || 0 }} {{ t.variables?.length === 1 ? 'campo' : 'campos' }}</q-item-label>
               </q-item-section>
               <q-item-section side><q-icon name="chevron_right" /></q-item-section>
             </q-item>
@@ -37,29 +42,47 @@
             <q-icon name="description" size="22px" /><strong class="col">{{ template.nome }}</strong>
             <q-btn v-if="templates.length > 1" flat no-caps label="Trocar" @click="step = 'pick'" />
           </div>
-          <template v-for="group in groups" :key="group.label">
-            <section v-if="group.items.length">
-              <h3>{{ group.label }}</h3>
-              <p v-if="group.hint">{{ group.hint }}</p>
-              <div class="fields">
-                <q-input v-for="f in group.items" :key="f.name" v-model="values[f.name]"
-                  :label="f.label" :hint="f.hint || (f.type === 'currency' ? 'Exemplo 1.250,00' : undefined)"
-                  :class="{ wide: f.type === 'textarea' || f.clientField === 'endereco' }"
-                  :prefix="f.type === 'currency' ? 'R$' : undefined"
-                  :type="f.type === 'textarea' ? 'textarea' : 'text'" :autogrow="f.type === 'textarea'"
-                  :inputmode="f.type === 'number' ? 'numeric' : f.type === 'currency' ? 'decimal' : 'text'"
-                  :maxlength="limits[f.clientField]" :rules="[value => validate(f, value)]"
-                  outlined dense lazy-rules hide-bottom-space />
+          <section v-if="dependent" class="origin">
+            <q-linear-progress v-if="loadingOrigins" indeterminate aria-label="Buscando contratos" />
+            <p v-else-if="originFailed" role="alert" class="notice warning">
+              Não foi possível carregar os contratos.
+              <q-btn flat no-caps label="Tentar novamente" @click="loadOrigins" />
+            </p>
+            <p v-else-if="!origins.length" role="status" class="notice warning">
+              Primeiro, finalize um contrato ou termo de adesão no acervo de {{ client.nome }}.
+              <q-btn v-if="!documents" flat no-caps label="Abrir acervo" icon-right="arrow_forward"
+                :to="{ name: 'krivus-client', params: { slug: client.slug }, query: { aba: 'documentos', fase: 'contrato' } }" />
+            </p>
+            <q-select v-else :model-value="originId" @update:model-value="selectedOrigin = $event"
+              outlined label="Contrato de origem" emit-value map-options :options="origins"
+              :hint="origins.length > 1 ? 'Escolha o contrato a que este documento se refere.' : 'Único contrato finalizado no acervo atual.'" />
+          </section>
+          <template v-if="!dependent || origins.length">
+            <template v-for="group in groups" :key="group.label">
+              <section v-if="group.items.length">
+                <h3>{{ group.label }}</h3>
+                <p v-if="group.hint">{{ group.hint }}</p>
+                <div class="fields">
+                  <q-input v-for="f in group.items" :key="f.name" v-model="values[f.name]"
+                    :label="f.label" :hint="f.hint || (f.type === 'currency' ? 'Exemplo 1.250,00' : undefined)"
+                    :class="{ wide: f.type === 'textarea' || f.clientField === 'endereco' }"
+                    :prefix="f.type === 'currency' ? 'R$' : undefined"
+                    :type="['textarea', 'date', 'month'].includes(f.type) ? f.type : 'text'" :autogrow="f.type === 'textarea'"
+                    :stack-label="['date', 'month'].includes(f.type)"
+                    :inputmode="f.type === 'number' ? 'numeric' : f.type === 'currency' ? 'decimal' : 'text'"
+                    :maxlength="limits[f.clientField]" :rules="[value => validate(f, value)]"
+                    outlined dense lazy-rules hide-bottom-space />
+                </div>
+              </section>
+            </template>
+            <section v-if="fields.autoVars.length">
+              <h3>Campos automáticos</h3>
+              <div class="auto-fields">
+                <span v-for="field in fields.autoVars" :key="field.name">{{ field.label }}</span>
               </div>
             </section>
+            <p class="notice"><q-icon name="lock_outline" size="17px" /> O rascunho ficará privado no acervo. Complete os campos pendentes na revisão.</p>
           </template>
-          <section v-if="fields.autoVars.length">
-            <h3>Preenchimento automático</h3>
-            <div class="auto-fields">
-              <span v-for="field in fields.autoVars" :key="field.name">{{ field.label }}</span>
-            </div>
-          </section>
-          <p class="notice">Um rascunho privado ficará no acervo. Você poderá completar os campos em branco na revisão.</p>
         </q-form>
 
         <template v-else>
@@ -85,7 +108,7 @@
         <template v-else>
           <q-btn flat no-caps label="Cancelar" :disable="!!action" @click="close" />
           <q-btn v-if="step === 'form'" type="submit" form="prepare-document" unelevated no-caps color="primary"
-            label="Gerar documento" icon-right="arrow_forward" :loading="action === 'generate'" />
+            :disable="dependent && !originId" label="Gerar rascunho" icon-right="arrow_forward" :loading="action === 'generate'" />
         </template>
       </q-card-actions>
     </q-card>
@@ -93,17 +116,18 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import KrivusService from 'src/services/KrivusService'
 import TipTapEditor, { documentText, reviewHint, confirmDiscard } from './TipTapEditor.vue'
-import { buildWizardFields } from 'src/utils/krivusVariables'
+import { buildWizardFields, contractOptions, needsContract, normalizeSearch, documentTypes } from 'src/utils/krivusVariables'
 import { apiError, phaseName } from './journey'
 import { downloadPdf } from './downloadPdf'
 
 const model = defineModel({ type: Boolean, default: false })
 const props = defineProps({
   client: { type: Object, default: null },
+  documents: { type: Array, default: null },
   templates: { type: Array, default: () => [] },
   fase: { type: String, default: null },
   milestoneId: { type: [Number, String], default: null },
@@ -112,7 +136,40 @@ const props = defineProps({
 const emit = defineEmits(['created', 'client-updated'])
 const $q = useQuasar()
 const step = ref('pick')
+const heading = ref(null)
+watch(step, () => heading.value?.focus(), { flush: 'post' })
 const template = ref(null)
+const search = ref('')
+const typeLabel = type => documentTypes.find(t => t.value === type)?.label || type
+const filtered = computed(() => props.templates.filter(t =>
+  normalizeSearch(t.nome + ' ' + typeLabel(t.tipo)).includes(normalizeSearch(search.value))))
+const dependent = computed(() => needsContract(template.value?.tipo))
+const documentPhase = computed(() => dependent.value && !props.milestoneId ? 'contrato' : props.fase || props.client?.fase)
+const fetched = ref(null)
+const selectedOrigin = ref(null)
+const loadingOrigins = ref(false)
+const originFailed = ref(false)
+const origins = computed(() => contractOptions(fetched.value || props.documents || []))
+const originId = computed(() => {
+  if (!dependent.value) return undefined
+  if (origins.value.length === 1) return origins.value[0].value
+  return origins.value.find(o => o.value === selectedOrigin.value)?.value
+})
+let request = 0
+async function loadOrigins() {
+  const current = ++request
+  loadingOrigins.value = true
+  originFailed.value = false
+  try {
+    const { data } = await KrivusService.getDocuments(props.client.slug)
+    if (current === request) fetched.value = data
+  } catch {
+    if (current === request) originFailed.value = true
+  } finally {
+    if (current === request) loadingOrigins.value = false
+  }
+}
+
 const values = ref({})
 const doc = ref({})
 const action = ref('')
@@ -124,13 +181,13 @@ const headerTitle = computed(() => ({ pick: 'Escolha um modelo', form: 'Prepare 
 const limits = { razao_social: 200, cnpj: 18, endereco: 300 }
 const fields = computed(() => buildWizardFields(template.value?.variables))
 const groups = computed(() => [
-  { label: 'Dados do cliente', hint: 'Os dados informados atualizam o cadastro. Campos em branco mantêm os dados atuais.', items: fields.value.clientFields },
-  { label: 'Dados deste documento', items: fields.value.docFields },
+  { label: 'Dados deste documento', hint: 'Estes dados valem só para o texto. O cadastro e as cobranças permanecem iguais.', items: fields.value.docFields },
+  { label: 'Cadastro do cliente', hint: 'Ao gerar o rascunho, você também salva as alterações abaixo no cadastro. Deixe em branco para manter o valor atual.', items: fields.value.clientFields },
 ])
 const validTitle = computed(() => !!doc.value.titulo?.trim() && doc.value.titulo.length <= 200)
 const canSave = computed(() => validTitle.value && !!documentText(doc.value.content).trim())
 const hint = computed(() => reviewHint(doc.value.content))
-const snapshot = computed(() => JSON.stringify(step.value === 'review' ? [doc.value.titulo, doc.value.content] : values.value))
+const snapshot = computed(() => JSON.stringify(step.value === 'review' ? [doc.value.titulo, doc.value.content] : [values.value, selectedOrigin.value]))
 const dirty = computed(() => !!saved.value && saved.value !== snapshot.value)
 
 function close() {
@@ -138,6 +195,10 @@ function close() {
 }
 
 function reset() {
+  request++
+  fetched.value = selectedOrigin.value = null
+  loadingOrigins.value = originFailed.value = false
+  search.value = ''
   step.value = 'pick'
   template.value = null
   values.value = Object.create(null)
@@ -147,8 +208,8 @@ function reset() {
 
 function start() {
   reset()
-  const preset = props.presetTipo && props.templates.find(t => t.tipo === props.presetTipo)
-  if (preset) pickTemplate(preset)
+  const matches = props.templates.filter(t => t.tipo === props.presetTipo)
+  if (matches.length === 1) pickTemplate(matches[0])
   else if (props.templates.length === 1) pickTemplate(props.templates[0])
 }
 defineExpose({ start })
@@ -161,7 +222,19 @@ function pickTemplate(t) {
   confirmDiscard($q, dirty.value, () => {
     template.value = t
     error.value = ''
+    selectedOrigin.value = null
+    if (dependent.value && !fetched.value && !props.documents && !loadingOrigins.value) loadOrigins()
     values.value = Object.create(null)
+    const client = props.client || {}
+    const defaults = {
+      mensalidade: Number(client.mensalidade) > 0 ? Number(client.mensalidade).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '',
+      dia_vencimento: client.dia_vencimento ? String(client.dia_vencimento).padStart(2, '0') : '',
+      data_inicio: client.data_inicio,
+      data_encerramento: client.data_fim,
+    }
+    for (const f of fields.value.docFields) {
+      if (Object.hasOwn(defaults, f.name)) values.value[f.name] = defaults[f.name] || ''
+    }
     for (const f of fields.value.clientFields) values.value[f.name] = props.client?.[f.clientField] || ''
     step.value = 'form'
     saved.value = snapshot.value
@@ -179,6 +252,9 @@ function currency(value) {
 function validate(field, value) {
   const raw = value?.trim()
   if (!raw) return true
+  if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return 'Informe uma data válida.'
+  if (field.name === 'dia_vencimento' && !/^(?:0?[1-9]|1[0-9]|2[0-8])$/.test(raw)) return 'Informe um dia de 1 a 28.'
+  if (field.type === 'month' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) return 'Informe ano e mês, como 2027-01.'
   if (field.type === 'currency' && !currency(raw)) return 'Informe um valor como 1.250,00.'
   if (field.type === 'number' && !/^\d+$/.test(raw)) return 'Use dias inteiros, sem sinal.'
   if (field.clientField === 'cnpj' && !/^[a-z0-9]{2}\.?[a-z0-9]{3}\.?[a-z0-9]{3}\/?[a-z0-9]{4}-?\d{2}$/i.test(raw)) return 'Confira os 14 caracteres do CNPJ.'
@@ -186,7 +262,7 @@ function validate(field, value) {
 }
 
 async function generate() {
-  if (action.value || !props.client) return
+  if (action.value || !props.client || (dependent.value && !originId.value)) return
   const { slug, nome } = props.client
   if ((template.value.nome + ' — ' + nome).length > 200) {
     error.value = 'Encurte o nome do modelo. O título gerado com o nome do cliente ultrapassa 200 caracteres.'
@@ -199,7 +275,9 @@ async function generate() {
   for (const f of [...fields.value.clientFields, ...fields.value.docFields]) {
     const raw = values.value[f.name]?.trim()
     if (!raw) continue
-    variables[f.name] = f.type === 'currency' ? currency(raw) : raw
+    if (f.type === 'currency') variables[f.name] = currency(raw)
+    else if (['date', 'month'].includes(f.type)) variables[f.name] = raw.split('-').reverse().join('/')
+    else variables[f.name] = raw
     if (f.clientField && raw !== props.client[f.clientField]) patch[f.clientField] = raw
   }
   let updated = false
@@ -210,7 +288,7 @@ async function generate() {
       emit('client-updated', res.data)
     }
     const { data } = await KrivusService.instantiateTemplate(
-      template.value.id, slug, props.milestoneId, variables, props.fase || props.client.fase,
+      template.value.id, slug, props.milestoneId, variables, documentPhase.value, originId.value,
     )
     step.value = 'review'
     acceptDocument(data)
@@ -268,11 +346,14 @@ p { color: #526979; font-size: 13px; margin: 0 0 14px; }
 .steps li { flex: 1; justify-content: center; font-size: 13px; font-weight: 750; color: #526979; padding: 9px 0; border-bottom: 3px solid #e3eaf0; }
 .steps [aria-current] { color: #a41e55; border-color: currentColor; }
 .steps .done { color: #087968; border-color: currentColor; }
-.panel { overflow-y: auto; padding: 20px 22px; }
+.panel { overflow-y: auto; flex: 1 1 auto; padding: 20px 22px; }
 .panel .q-item { padding: 14px; border-radius: 10px; border: 1px solid #dfe6eb; margin-bottom: 8px; font-weight: 650; }
 .choice, .notice { border-radius: 10px; padding: 12px; background: #f1f5f8; }
 .choice .q-icon, .panel .q-item .q-icon { color: #a41e55; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(280px,100%),1fr)); gap: 16px; }
+.origin { margin-top: 16px; }
+.fields > *, .origin :deep(.q-field__native) { min-width: 0; }
+.fields :deep(.q-field__bottom), .origin :deep(.q-field__bottom) { height: auto; min-height: 20px; padding-inline: 2px; }
 .wide { grid-column: 1 / -1; }
 .auto-fields { flex-wrap: wrap; gap: 6px; }
 .auto-fields span { padding: 4px 9px; background: #e7f6f2; color: #076253; font-size: 12px; font-weight: 650; border-radius: 6px; }

@@ -6,10 +6,10 @@
         <q-btn outline no-caps icon="refresh" color="primary" label="Atualizar" :loading="loading" @click="loadAlerts" />
       </div>
       <nav v-if="alerts" class="kr-surface" aria-label="Filtrar alertas">
-        <button v-for="option in typeOptions" :key="option.value" :aria-pressed="typeFilter === option.value"
+        <button v-for="option in options" :key="option.value" :class="{ quiet: !option.count }" :aria-pressed="typeFilter === option.value"
           @click="typeFilter = typeFilter === option.value ? null : option.value">
           <q-icon :name="alertIcon(option.value)" size="20px" />
-          {{ option.label }}<strong>{{ alerts.alerts.filter(a=>a.tipo===option.value).length }}</strong>
+          {{ option.label }}<strong>{{ option.count }}</strong>
         </button>
       </nav>
       <q-skeleton v-if="loading" height="100px" />
@@ -18,19 +18,22 @@
       </SbEmptyState>
       <SbEmptyState v-else-if="filteredAlerts.length === 0"
         :title="typeFilter ? 'Nenhum alerta neste filtro' : 'Tudo em dia'"
-        :message="typeFilter ? 'Escolha outro tipo ou limpe o filtro.' : 'Nenhum alerta na carteira.'"
-      />
+        :message="typeFilter ? 'Escolha outro tipo ou limpe o filtro.' : 'Nenhum alerta na carteira.'">
+        <template #action>
+          <q-btn v-if="typeFilter" flat no-caps color="primary" label="Ver todos os alertas" @click="typeFilter = null" />
+          <q-btn v-else flat no-caps color="primary" label="Voltar à carteira" to="/krivus" />
+        </template>
+      </SbEmptyState>
       <div class="alerts-grid" v-else aria-live="polite">
         <router-link v-for="(a, idx) in filteredAlerts" :key="idx" class="kr-surface alert-card" :to="destination(a)">
           <div class="alert-icon" :class="'alert-icon--' + a.tipo">
             <q-icon :name="alertIcon(a.tipo)" size="18px" />
           </div>
           <div class="col">
-            <div class="alert-client">{{ a.client_nome }}</div>
+            <div class="alert-client">{{ a.client_nome }} <SbBadge :variant="alertVariant(a.tipo)">{{ alertLabel(a.tipo) }}</SbBadge></div>
             <div class="alert-message">{{ a.mensagem }}</div>
           </div>
-          <SbBadge :variant="alertVariant(a.tipo)">{{ alertLabel(a.tipo) }}</SbBadge>
-          <q-icon name="chevron_right" />
+          <div class="go">{{ actionLabel(a.tipo) }} <q-icon name="arrow_forward" /></div>
         </router-link>
       </div>
     </div>
@@ -58,6 +61,11 @@ const typeOptions = [
   { label: 'Tarefa vencida', value: 'tarefa_vencida' },
   { label: 'Sem contato', value: 'cliente_parado' },
 ]
+
+const options = computed(() => typeOptions.map(item => ({
+  ...item, count:alerts.value.alerts.filter(a => a.tipo === item.value).length,
+})))
+const actionLabel = type => ({ tarefa_vencida:'Abrir tarefa', cobranca_atrasada:'Ver cobrança', cliente_parado:'Ver contatos' })[type] || 'Ver ficha'
 
 const filteredAlerts = computed(() => {
   if (!typeFilter.value) return alerts.value.alerts
@@ -104,4 +112,13 @@ nav strong { border-radius:7px; padding:2px 8px; background:#e7eef4; color:var(-
 .alert-message { font-size:14px; }
 .alert-client { font-weight:750; font-size:16px; }
 @media(max-width:760px) { nav button { flex-direction:column; font-size:12px; padding:12px 3px; } }
+.go { color:var(--kr-wine); font-weight:750; }
+.alert-client { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:4px; }
+nav button:not(.quiet)[aria-pressed=false] { color:var(--kr-wine); }
+nav button:not(.quiet)[aria-pressed=false] strong { background:#fbe6ef; color:var(--kr-wine); }
+@media(max-width:760px) {
+  nav button { justify-content:space-between; }
+  .alert-card { flex-wrap:wrap; align-items:flex-start; gap:7px; }
+  .go { width:100%; padding-left:43px; font-size:13px; }
+}
 </style>
