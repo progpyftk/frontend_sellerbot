@@ -254,7 +254,7 @@ const phaseFilters = [...phaseOptions, { value:'', label:'A classificar' }]
 const docFilter = ref('all')
 const docOptions = [
   { value:'all', label:'Todos os documentos' }, { value:'current', label:'Em uso' },
-  { value:'draft', label:'Rascunhos' }, { value:'public', label:'No portal' }, { value:'archive', label:'Arquivados' },
+  { value:'draft', label:'Rascunhos' }, { value:'public', label:'Liberados' }, { value:'archive', label:'Arquivados' },
 ]
 const eventFilter = ref('all')
 const eventOptions = [

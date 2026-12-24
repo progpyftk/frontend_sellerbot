@@ -23,13 +23,13 @@
           <span v-if="!row.documento" class="pill">Não aplicado</span>
           <span v-else class="pill" :class="row.documento.status === 'finalizado' ? 'ok' : 'wait'">
             {{ row.documento.status === 'finalizado' ? 'Em vigor' : 'Rascunho' }} · v{{ row.documento.versao }}</span>
-          <span v-if="row.documento?.no_portal" class="pill portal">No portal</span>
+          <span v-if="row.documento?.no_portal" class="pill portal">Liberado</span>
           <button v-if="row.documento?.desatualizado" class="pill late" @click="prepare([row.codigo])">Biblioteca mudou · Atualizar</button>
         </div>
         <div class="tools">
           <template v-if="row.documento">
-            <q-btn v-if="releasable(row)" flat round icon="ios_share" :aria-label="'Liberar ' + row.nome + ' no portal'" @click="$emit('release', row.documento.id)">
-              <q-tooltip>Liberar no portal</q-tooltip></q-btn>
+            <q-btn v-if="releasable(row)" flat round icon="ios_share" :aria-label="'Liberar ' + row.nome + ' para o cliente'" @click="$emit('release', row.documento.id)">
+              <q-tooltip>Liberar para o cliente</q-tooltip></q-btn>
             <q-btn flat round icon="history" :aria-label="'Versões de ' + row.nome" @click="history(row)"><q-tooltip>Versões</q-tooltip></q-btn>
           </template>
         </div>

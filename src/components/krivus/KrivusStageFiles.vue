@@ -12,7 +12,7 @@
           <q-icon :name="doc.url_externa ? 'open_in_new' : doc.tem_arquivo ? 'picture_as_pdf' : 'description'" size="20px" />
           <span>{{ doc.titulo }}
             <small><b :class="{ shared:doc.entrega }"><q-icon :name="doc.entrega ? 'visibility' : 'lock_outline'" />
-              {{ doc.entrega ? 'No portal' : 'Privado' }}</b> · v{{ doc.versao }} · {{ doc.arquivado ? 'Arquivado' : doc.status }}{{ doc.destaque ? ' · Destaque' : '' }}</small>
+              {{ doc.entrega ? 'Liberado' : 'Privado' }}</b> · v{{ doc.versao }} · {{ doc.arquivado ? 'Arquivado' : doc.status }}{{ doc.destaque ? ' · Destaque' : '' }}</small>
             <small v-if="doc.documento_origem_titulo">Vinculado a {{ doc.documento_origem_titulo }}</small>
           </span>
         </button>
@@ -32,7 +32,7 @@
         <b>{{ moving?.titulo }} · v{{ moving?.versao }}</b>
         <q-select v-model="target" label="Etapa de destino" class="q-my-md" autofocus outlined emit-value map-options
           :options="phaseOptions.filter(s => s.value !== moving?.fase)" :disable="saving" />
-        <p>Somente esta versão mudará de pasta. A etapa atual do cliente e o acesso ao portal permanecem iguais.</p>
+        <p>Somente esta versão mudará de pasta. A etapa atual do cliente e as entregas liberadas permanecem iguais.</p>
         <p v-if="moving?.destaque && replacing">Este destaque substituirá “{{ replacing.titulo }}” na etapa de destino.</p>
         <p v-if="error" role="alert" class="text-negative">{{ error }}</p>
         <q-card-actions align="right">

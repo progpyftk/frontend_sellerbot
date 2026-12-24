@@ -14,7 +14,7 @@
         <li v-for="(row, index) in rows" :key="row.versao" :class="{ latest: !index }">
           <div class="info">
             <strong>Versão {{ row.versao }}<span v-if="row.status"> · {{ row.status === 'finalizado' ? 'Finalizada' : 'Rascunho' }}</span><span
-              v-if="row.no_portal" class="shared"> · No portal</span></strong>
+              v-if="row.no_portal" class="shared"> · Liberado</span></strong>
             <p>{{ row.alteracao || (row.versao === 1 ? 'Primeira versão' : 'Motivo não informado') }}</p>
             <small>{{ day(row.data) }}<template v-if="row.responsavel"> · {{ row.responsavel }}</template></small>
           </div>

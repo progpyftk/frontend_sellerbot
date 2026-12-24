@@ -8,7 +8,7 @@
 
       <template v-if="!preview">
         <q-card-section class="q-pt-none">
-          <h3>Disponíveis no portal</h3>
+          <h3>Liberados para o cliente</h3>
           <p v-if="!published.length" class="notice"><q-icon name="lock" /> Nenhuma entrega liberada. O acervo continua privado.</p>
           <div v-for="doc in published" :key="doc.id" class="item">
             <div class="col">
@@ -17,13 +17,7 @@
             </div>
             <q-btn no-caps flat color="negative" label="Revogar" @click="confirm('revoke',doc)" />
           </div>
-          <q-input v-if="client.portal_token" :model-value="portalUrl" label="Acesso por link · somente leitura" readonly outlined dense class="q-mt-md">
-            <template #append>
-              <q-btn flat round dense aria-label="Copiar link" icon="content_copy" @click="copy" />
-              <q-btn flat round dense aria-label="Abrir portal" icon="open_in_new" :href="portalUrl" target="_blank" rel="noopener noreferrer" />
-            </template>
-          </q-input>
-          <q-btn no-caps flat color="negative" label="Invalidar e substituir link" :disable="saving" @click="confirm('rotate')" />
+          <p class="notice"><q-icon name="link_off" /> O portal por link está desligado. Liberar registra a versão pronta para o cliente; envie o PDF pela equipe.</p>
         </q-card-section>
         <q-separator />
         <q-card-section>
@@ -36,7 +30,7 @@
           <p v-if="!available.length">Nenhuma edição final disponível para liberação. Links, rascunhos e contratos ficam internos.</p>
         </q-card-section>
         <q-card-actions align="right" class="q-px-md q-pb-md bottom">
-          <q-btn no-caps color="primary" unelevated :disable="!selected.length" icon="visibility" label="Simular portal" @click="view(selected[0])" />
+          <q-btn no-caps color="primary" unelevated :disable="!selected.length" icon="visibility" label="Simular entrega" @click="view(selected[0])" />
         </q-card-actions>
       </template>
 
@@ -77,7 +71,7 @@
 
 <script setup>
 import { computed, ref, onBeforeUnmount } from 'vue'
-import { useQuasar, copyToClipboard } from 'quasar'
+import { useQuasar } from 'quasar'
 import api from 'src/services/KrivusService'
 import { phaseName, displayDate, apiError, canRelease } from './journey'
 
@@ -87,7 +81,6 @@ const $q = useQuasar()
 const published = computed(() => props.documents.filter(doc => doc.entrega))
 const available = computed(() => props.documents.filter(doc => !doc.entrega && doc.fase && canRelease(doc)))
 const selected = computed(() => available.value.filter(doc => selection.value.includes(doc.id)))
-const portalUrl = computed(() => window.location.origin + '/portal/' + props.client.portal_token)
 const selection = ref([])
 const show = ref(false)
 const preview = ref(null)
@@ -101,15 +94,6 @@ const loading = ref(false)
 const error = ref('')
 const pdf = ref('')
 let request = 0
-
-async function copy() {
-  try {
-    await copyToClipboard(portalUrl.value)
-    $q.notify({ type: 'positive', message: 'Link copiado.' })
-  } catch {
-    error.value = 'Selecione o endereço e copie manualmente.'
-  }
-}
 
 function back() {
   titles.set(preview.value.id, externalTitle.value)
@@ -152,9 +136,8 @@ async function view(doc) {
 function confirm(action, doc) {
   const title = externalTitle.value.trim()
   const messages = {
-    release: ['Liberar no portal', '“' + title + '” · v' + doc?.versao + ' ficará acessível a quem tem o link. A edição liberada anterior desta série será substituída.'],
-    revoke: ['Revogar acesso', '“' + doc?.entrega?.titulo + '” deixará de abrir no portal e por links diretos. Cópias baixadas permanecem disponíveis.'],
-    rotate: ['Substituir link', 'O endereço atual deixará de funcionar imediatamente. As entregas continuam no novo endereço.'],
+    release: ['Liberar para o cliente', '“' + title + '” · v' + doc?.versao + ' ficará registrada como entrega. O portal está desligado, então envie o PDF ao cliente. A edição liberada anterior desta série será substituída.'],
+    revoke: ['Revogar acesso', '“' + doc?.entrega?.titulo + '” deixará de constar como entrega. Cópias baixadas permanecem disponíveis.'],
   }
   confirmation.value = { action, doc, title: messages[action][0], message: messages[action][1] }
   confirming.value = true
@@ -168,12 +151,11 @@ async function apply() {
   try {
     if (action === 'release') await api.releaseDocument(slug, doc, externalTitle.value.trim())
     if (action === 'revoke') await api.revokeDocument(slug, doc.id)
-    if (action === 'rotate') await api.regenerateToken(slug)
     emit('refresh')
     show.value = false
-    $q.notify({ type: 'positive', message: 'Portal atualizado.' })
+    $q.notify({ type: 'positive', message: 'Entregas atualizadas.' })
   } catch (e) {
-    error.value = apiError(e, 'Falha ao atualizar o portal. Confira a versão atual e tente novamente.')
+    error.value = apiError(e, 'Falha ao atualizar as entregas. Confira a versão atual e tente novamente.')
   } finally {
     saving.value = false
     confirming.value = false

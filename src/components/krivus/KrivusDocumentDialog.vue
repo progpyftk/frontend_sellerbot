@@ -12,7 +12,7 @@
       <q-card-section v-if="editing" class="body" :inert="!!saving">
         <p v-if="revision" class="notice">
           A versão {{ form.versao }} vai para o histórico.
-          {{ form.entrega ? 'A entrega atual continua no portal até você substituí-la ou revogá-la.' : '' }}
+          {{ form.entrega ? 'A entrega atual continua liberada até você substituí-la ou revogá-la.' : '' }}
         </p>
         <q-input v-model="form.titulo" autofocus outlined dense label="Título do documento" maxlength="200"
           lazy-rules hide-bottom-space :rules="[v => !!v?.trim() || 'Informe o título do documento.']" />
@@ -146,9 +146,9 @@ let generation = 0
 const dependent = computed(() => needsContract(form.value.tipo))
 const privacy = computed(() => {
   const eligible = canRelease({ fase: form.value.fase, tipo: form.value.tipo, status: 'finalizado' })
-  if (!eligible) return 'Documento privado. Este tipo ou etapa não permite entrega no portal.'
-  if (kind.value === 'url') return 'Para entregar no portal, use uma cópia em PDF.'
-  return 'O documento fica privado até você liberar a entrega no portal.'
+  if (!eligible) return 'Documento privado. Este tipo ou etapa não permite entrega ao cliente.'
+  if (kind.value === 'url') return 'Para entregar ao cliente, use uma cópia em PDF.'
+  return 'O documento fica privado até você liberar a entrega.'
 })
 // A partir da versão 2, todo procedimento registra o motivo da mudança.
 const needsNote = computed(() => form.value.tipo === 'pop' && (!!revision.value || (!!form.value.id && form.value.versao > 1)))
