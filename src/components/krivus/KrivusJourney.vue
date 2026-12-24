@@ -30,6 +30,7 @@
       <KrivusOperation v-if="tab === 'operacao'" :client="client" :tasks="tasks" :interactions="interactions"
         :milestones="milestones" :documents="documents" @refresh="refresh" @complete="complete"
         @open-document="openDoc" @new-document="m => editor.create(m.fase || phase, m.id)" @wizard="startWizard" />
+      <KrivusContract v-else-if="tab === 'contrato'" :client="client" @refresh="refresh" @open-document="openById" />
       <KrivusTraining v-else-if="tab === 'treinamento'" :client="client" :documents="documents" @refresh="refresh"
         @open-document="openById" @release="id => deliveries.open(documents.find(d => d.id === id))" />
       <template v-else>
@@ -213,14 +214,15 @@ import KrivusDocumentDialog from './KrivusDocumentDialog.vue'
 import KrivusDeliveries from './KrivusDeliveries.vue'
 
 const KrivusOperation = defineAsyncComponent(() => import('./KrivusOperation.vue'))
+const KrivusContract = defineAsyncComponent(() => import('./KrivusContract.vue'))
 const KrivusTraining = defineAsyncComponent(() => import('./KrivusTraining.vue'))
 const { slug } = defineProps({ slug: { type: String, required: true } })
 const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
 const portfolio = inject('krivus-portfolio', null)
-const tabs = { jornada:'Jornada', documentos:'Documentos', treinamento:'Treinamento', historico:'Histórico', operacao:'Operação' }
-const tabIcons = { jornada:'route', documentos:'folder_open', treinamento:'school', historico:'history', operacao:'tune' }
+const tabs = { jornada:'Jornada', documentos:'Documentos', contrato:'Contrato', treinamento:'Treinamento', historico:'Histórico', operacao:'Operação' }
+const tabIcons = { jornada:'route', documentos:'folder_open', contrato:'assignment', treinamento:'school', historico:'history', operacao:'tune' }
 const docPhase = ref('all')
 const phaseFilters = [{ value:'all',label:'Todas as etapas' }, ...phaseOptions, { value:'', label:'A classificar' }]
 const docFilter = ref('all')

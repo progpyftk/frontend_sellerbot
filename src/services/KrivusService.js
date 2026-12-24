@@ -123,6 +123,23 @@ export default {
     return `/api/krivus/clients/${clientSlug}/documents/${documentId}/pdf/`
   },
 
+  // Ficha do contrato (KRV-25)
+  getContract(slug) {
+    return api.get(`/api/krivus/clients/${slug}/contract/`)
+  },
+  getContractIpca(slug) {
+    return api.get(`/api/krivus/clients/${slug}/contract/ipca/`)
+  },
+  adjustContract(slug, data) {
+    return api.post(`/api/krivus/clients/${slug}/contract/adjust/`, data)
+  },
+  undoContractChange(slug, id) {
+    return api.delete(`/api/krivus/clients/${slug}/contract/changes/${id}/`)
+  },
+  signDocument(slug, id, data) {
+    return api.post(`/api/krivus/clients/${slug}/documents/${id}/sign/`, data)
+  },
+
   // Logo, procedimentos e certificação da equipe do cliente (KRV-27)
   getLogo(slug) {
     return api.get(`/api/krivus/clients/${slug}/logo/`, { responseType: 'blob' })

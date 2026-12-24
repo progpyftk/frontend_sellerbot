@@ -185,22 +185,7 @@
               <q-input v-model="editForm.cnpj" label="CNPJ" maxlength="18" outlined placeholder="00.000.000/0000-00" />
             </div>
             <q-input v-model="editForm.endereco" label="Endereço" maxlength="300" outlined />
-            <strong>Contrato e cobrança</strong>
-            <div :class="{ 'form-line': client.data_fim }">
-              <q-input v-model="editForm.data_inicio" label="Início do contrato" type="date" :max="client.data_fim || undefined" stack-label clearable outlined />
-              <div v-if="client.data_fim" class="op-sub">Fim do contrato em {{ formatDate(client.data_fim) }}</div>
-            </div>
-            <div class="form-line">
-              <q-input v-model="editForm.mensalidade" label="Mensalidade fixa" prefix="R$" inputmode="decimal"
-                outlined lazy-rules hide-bottom-space :rules="[v => readAmount(v) !== null || 'Informe a mensalidade, como 1.500,00, ou zero.']" />
-              <q-input v-model="editForm.dia_vencimento" label="Dia do vencimento" inputmode="numeric" maxlength="2"
-                outlined lazy-rules hide-bottom-space :rules="[v => /^(0?[1-9]|1\d|2[0-8])$/.test(v) || 'Escolha um dia de 1 a 28.']" />
-            </div>
-            <div class="op-sub" role="status">
-              A mensalidade vence no mês seguinte ao serviço, entre os dias 1 e 28.
-              <b v-if="!editForm.data_inicio && readAmount(editForm.mensalidade) > 0">Informe o início para gerar as mensalidades.</b>
-              <template v-else>Use zero se o contrato não tiver mensalidade.</template>
-            </div>
+            <div class="op-sub">Início, mensalidade e vencimento ficam na aba Contrato.</div>
             <strong>Contas vinculadas</strong>
             <div v-if="loadingAccounts" role="status">Carregando contas…</div>
             <div v-else-if="accountsError" role="alert">Não foi possível listar as contas dos canais.
@@ -399,7 +384,7 @@ import SbKpiCard from 'src/components/common/SbKpiCard.vue'
 import SbKpiGrid from 'src/components/common/SbKpiGrid.vue'
 import SbBadge from 'src/components/common/SbBadge.vue'
 import SbCard from 'src/components/common/SbCard.vue'
-import { phaseOptions, safeLink, apiError, datesFromToday, readAmount } from './journey'
+import { phaseOptions, safeLink, apiError, datesFromToday } from './journey'
 
 const props = defineProps({
   client: { type: Object, required: true },
@@ -524,9 +509,6 @@ function openEditClient() {
     nome: client.value.nome,
     projeto: client.value.projeto,
     aguardando_cliente: client.value.aguardando_cliente,
-    data_inicio: client.value.data_inicio,
-    mensalidade: String(client.value.mensalidade ?? '0.00').replace('.', ','),
-    dia_vencimento: client.value.dia_vencimento ?? 7,
     status: client.value.status,
     cor_hex: client.value.cor_hex,
     cnpj: client.value.cnpj || '',
@@ -549,8 +531,7 @@ async function saveClient() {
   try {
     const form = editForm.value
     const payload = {
-      ...form, nome: form.nome.trim(), data_inicio: form.data_inicio || null,
-      mensalidade: readAmount(form.mensalidade).toFixed(2), dia_vencimento: Number(form.dia_vencimento),
+      ...form, nome: form.nome.trim(),
     }
     if (loadingAccounts.value || accountsError.value) {
       delete payload.ml_accounts

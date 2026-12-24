@@ -2,7 +2,7 @@
   <q-page>
     <div class="kr-wrap">
       <div class="kr-heading">
-        <div><h1>Alertas</h1><p>Contatos, tarefas e cobranças que precisam de atenção</p></div>
+        <div><h1>Alertas</h1><p>Contratos, contatos, tarefas e cobranças que precisam de atenção</p></div>
         <q-btn outline no-caps icon="refresh" color="primary" label="Atualizar" :loading="loading" @click="loadAlerts" />
       </div>
       <nav v-if="alerts" class="kr-surface" aria-label="Filtrar alertas">
@@ -46,10 +46,12 @@ import SbBadge from 'src/components/common/SbBadge.vue'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 
 const { alerts, loadingAlerts: loading, loadAlerts } = inject('krivus-portfolio')
+const contractTypes = ['assinatura_pendente', 'reajuste_pendente', 'contrato_vencendo', 'contrato_vencido']
 function destination(a) {
   if (a.tipo === 'cobranca_atrasada') {
     return { name: 'krivus-billing', query: { cliente: a.client_slug, invoice: a.invoice_id } }
   }
+  if (contractTypes.includes(a.tipo)) return { name: 'krivus-client', params: { slug: a.client_slug }, query: { aba: 'contrato' } }
   return { name: 'krivus-client', params: { slug: a.client_slug },
     query: { aba: 'operacao', task: a.task_id, secao: a.tipo === 'cliente_parado' ? 'interacoes' : undefined } }
 }
@@ -60,12 +62,16 @@ const typeOptions = [
   { label: 'Cobrança atrasada', value: 'cobranca_atrasada' },
   { label: 'Tarefa vencida', value: 'tarefa_vencida' },
   { label: 'Sem contato', value: 'cliente_parado' },
+  { label: 'Assinatura', value: 'assinatura_pendente' },
+  { label: 'Reajuste', value: 'reajuste_pendente' },
+  { label: 'Contrato vencendo', value: 'contrato_vencendo' },
+  { label: 'Contrato vencido', value: 'contrato_vencido' },
 ]
 
 const options = computed(() => typeOptions.map(item => ({
   ...item, count:alerts.value.alerts.filter(a => a.tipo === item.value).length,
-})))
-const actionLabel = type => ({ tarefa_vencida:'Abrir tarefa', cobranca_atrasada:'Ver cobrança', cliente_parado:'Ver contatos' })[type] || 'Ver ficha'
+})).filter(item => item.count || !contractTypes.includes(item.value)))
+const actionLabel = type => ({ tarefa_vencida:'Abrir tarefa', cobranca_atrasada:'Ver cobrança', cliente_parado:'Ver contatos' })[type] || (contractTypes.includes(type) ? 'Ver contrato' : 'Ver ficha')
 
 const filteredAlerts = computed(() => {
   if (!typeFilter.value) return alerts.value.alerts
@@ -73,13 +79,13 @@ const filteredAlerts = computed(() => {
 })
 
 function alertIcon(tipo) {
-  return { cobranca_atrasada: 'payments', tarefa_vencida: 'task_alt', cliente_parado: 'schedule' }[tipo] || 'warning'
+  return { cobranca_atrasada: 'payments', tarefa_vencida: 'task_alt', cliente_parado: 'schedule', assinatura_pendente: 'draw', reajuste_pendente: 'trending_up', contrato_vencendo: 'event', contrato_vencido: 'event_busy' }[tipo] || 'warning'
 }
 function alertVariant(tipo) {
-  return { cobranca_atrasada: 'red', tarefa_vencida: 'amber', cliente_parado: 'slate' }[tipo] || 'slate'
+  return { cobranca_atrasada: 'red', tarefa_vencida: 'amber', cliente_parado: 'slate', assinatura_pendente: 'amber', reajuste_pendente: 'amber', contrato_vencendo: 'amber', contrato_vencido: 'red' }[tipo] || 'slate'
 }
 function alertLabel(tipo) {
-  return { cobranca_atrasada: 'Cobrança', tarefa_vencida: 'Tarefa', cliente_parado: 'Sem contato' }[tipo] || tipo
+  return { cobranca_atrasada: 'Cobrança', tarefa_vencida: 'Tarefa' }[tipo] || typeOptions.find(o => o.value === tipo)?.label || tipo
 }
 
 </script>
@@ -96,13 +102,13 @@ function alertLabel(tipo) {
   width: 36px; height: 36px; border-radius: $radius-md;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.alert-icon--cobranca_atrasada { background: $tint-red-bg; color: $tint-red-text; }
-.alert-icon--tarefa_vencida { background: $tint-amber-bg; color: $tint-amber-text; }
+.alert-icon--cobranca_atrasada, .alert-icon--contrato_vencido { background: $tint-red-bg; color: $tint-red-text; }
+.alert-icon--tarefa_vencida, .alert-icon--assinatura_pendente, .alert-icon--reajuste_pendente, .alert-icon--contrato_vencendo { background: $tint-amber-bg; color: $tint-amber-text; }
 .alert-icon--cliente_parado { background: $tint-slate-bg; color: $tint-slate-text; }
 
 .alert-client { font-size: $text-small-size; font-weight: $font-semibold; color: $text-primary; }
 .alert-message { font-size: 12px; color: $text-muted; }
-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:6px; margin-bottom:24px; }
+nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,30%),1fr)); padding:6px; margin-bottom:24px; }
 nav button { display:flex; gap:10px; align-items:center; justify-content:center; font:inherit; color:var(--kr-muted); font-weight:700; padding:15px 6px; background:transparent; border:0; border-radius:12px; cursor:pointer; transition:background .2s,color .2s; }
 nav button:hover { background:#eff6f8; }
 nav button[aria-pressed=true] { background:var(--kr-ink); color:white; }

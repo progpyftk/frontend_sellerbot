@@ -139,7 +139,8 @@
             </div>
             <q-select v-model="newInvoice.tipo" :readonly="savingInvoice" :options="invoiceTypes" emit-value map-options label="Tipo de cobrança" outlined />
             <div v-if="newInvoice.tipo === 'mensalidade' && selectedClient" class="contract-note">
-              <b v-if="Number(selectedClient.mensalidade)">Mensalidade fixa de {{ formatCurrency(selectedClient.mensalidade) }}</b>
+              <span v-if="loadingFee" role="status">Conferindo o valor deste mês…</span>
+              <b v-else-if="monthFee">Mensalidade fixa de {{ formatCurrency(monthFee) }}</b>
               <b v-else>Sem mensalidade cadastrada</b>
               <span v-if="selectedClient.dia_vencimento"> · Vence no dia {{ selectedClient.dia_vencimento }} do mês seguinte.</span>
               <small v-if="outsideContract" role="alert" class="text-negative">Este mês está fora da vigência do contrato. Escolha outra competência.</small>
@@ -189,6 +190,7 @@ import KrivusInstallments from 'src/components/krivus/KrivusInstallments.vue'
 import KrivusBillingCycle from 'src/components/krivus/KrivusBillingCycle.vue'
 import KrivusInvoiceActions from 'src/components/krivus/KrivusInvoiceActions.vue'
 import { balance, formatDate, formatMonth, formatCurrency } from 'src/components/krivus/billing'
+import { feeFor } from 'src/components/krivus/contract'
 import KrivusService from 'src/services/KrivusService'
 import { downloadPdf } from 'src/components/krivus/downloadPdf'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
@@ -386,6 +388,27 @@ async function receipt(invoice) {
 }
 
 const selectedClient = computed(() => clients.value.find(c => c.slug === newInvoice.value.client_slug))
+// Reajuste e aditivo mudam o valor por mês: a sugestão vem do contrato, não do valor de hoje.
+const contracts = ref({})
+const loadingFee = ref(false)
+const monthFee = computed(() => {
+  const client = selectedClient.value
+  if (!client) return 0
+  const contract = contracts.value[client.slug]
+  return contract ? feeFor(contract, newInvoice.value.competencia || '') : Number(client.mensalidade)
+})
+async function loadFee(client) {
+  if (!client || contracts.value[client.slug]) return
+  loadingFee.value = true
+  try {
+    const { data } = await KrivusService.getContract(client.slug)
+    contracts.value = { ...contracts.value, [client.slug]: data }
+  } catch {
+    if (client.slug === newInvoice.value.client_slug) invoiceError.value = 'Não foi possível conferir reajustes. Confira o valor na aba Contrato.'
+  } finally {
+    loadingFee.value = false
+  }
+}
 const duplicate = computed(() => {
   const { tipo, competencia, client_slug } = newInvoice.value
   if (tipo !== 'mensalidade' || failed.value || loadingInvoices.value) return null
@@ -421,11 +444,11 @@ const checkAmount = computed(() => {
   return client.data_inicio > period + '-01' || (client.data_fim && client.data_fim < period + '-' + lastDay)
 })
 
-watch([selectedClient, () => newInvoice.value.tipo, () => newInvoice.value.competencia], ([client, type, month], [, lastType]) => {
+watch([selectedClient, () => newInvoice.value.tipo, () => newInvoice.value.competencia, monthFee], ([client, type, month, fee], [, lastType]) => {
   invoiceError.value = ''
   if (type === 'mensalidade') {
-    newInvoice.value.valor = !checkAmount.value && Number(client?.mensalidade) > 0
-      ? String(client.mensalidade).replace('.', ',') : ''
+    loadFee(client)
+    newInvoice.value.valor = !checkAmount.value && fee > 0 ? fee.toFixed(2).replace('.', ',') : ''
     if (client?.dia_vencimento && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
       const [year, number] = month.split('-').map(Number)
       newInvoice.value.data_vencimento = new Date(Date.UTC(year, number, client.dia_vencimento)).toISOString().slice(0, 10)
@@ -440,6 +463,7 @@ function openNewInvoice() {
   const [current, , due] = datesFromToday()
   today.value = current.value
   invoiceError.value = ''
+  contracts.value = {}
   installments.value = { descricao: 'Implantação', valor: '', vencimento_assinatura: '', vencimento_entrega: '' }
   newInvoice.value = {
     client_slug: slug || route.query.cliente || null,
