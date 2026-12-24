@@ -256,6 +256,11 @@ const routes = [
         component: () => import("pages/krivus/KrivusBillingPage.vue"),
       },
       {
+        path: "cobrancas/:slug",
+        name: "krivus-payments",
+        component: () => import("pages/krivus/KrivusBillingPage.vue"),
+      },
+      {
         path: "alertas",
         name: "krivus-alerts",
         component: () => import("pages/krivus/KrivusAlertsPage.vue"),

@@ -18,7 +18,7 @@
           <KrivusLogo class="kr-logo" />
         </router-link>
         <router-link v-for="item in menu" :key="item.name" :to="item.name === 'krivus-overview' && route.name === 'krivus-client' ? portfolioRoute : { name: item.name }"
-          class="kr-item" :class="{ selected: route.name === item.name || (item.name === 'krivus-overview' && route.name === 'krivus-pipeline') }">
+          class="kr-item" :class="{ selected: route.name === item.name || (item.name === 'krivus-billing' && isBilling) || (item.name === 'krivus-overview' && route.name === 'krivus-pipeline') }">
           <q-icon :name="item.icon" size="20px" />{{ item.label }}
           <q-badge v-if="item.name === 'krivus-alerts' && alerts?.total" rounded color="primary" class="q-ml-auto">
             {{ alerts.total }}
@@ -30,7 +30,7 @@
           <template #prepend><q-icon name="search" size="18px" /></template>
         </q-input>
         <div class="kr-scroll">
-          <router-link v-for="client in matches" :key="client.id" :to="{ name: 'krivus-client', params: { slug: client.slug } }"
+          <router-link v-for="client in matches" :key="client.id" :to="clientRoute(client.slug)"
             class="kr-item" :class="{ selected: client.slug === route.params.slug }">
             <span class="kr-initials" :class="{ green: client.fase === 'acompanhamento' }">{{ client.nome.slice(0, 2).toUpperCase() }}</span>
             <span>{{ client.nome }}</span>
@@ -56,7 +56,7 @@
           <q-badge v-if="alerts?.total" floating color="primary">{{ alerts.total }}</q-badge>
         </q-btn>
       </div>
-      <router-view />
+      <router-view :key="isBilling ? route.path : undefined" />
     </q-page-container>
   </q-layout>
 </template>
@@ -93,7 +93,13 @@ const portfolioRoute = ref('/krivus')
 
 const fold = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 const matches = computed(() => clients.value.filter(c => fold(c.nome).includes(fold(search.value || ''))))
+const isBilling = computed(() => ['krivus-billing', 'krivus-payments'].includes(route.name))
+function clientRoute(slug) {
+  return { name: isBilling.value ? 'krivus-payments' : 'krivus-client', params: { slug } }
+}
+
 const pageName = computed(() => {
+  if (route.name === 'krivus-payments') return 'Pagamentos'
   if (route.name === 'krivus-client') return clients.value.find(c => c.slug === route.params.slug)?.nome
   if (route.name === 'krivus-pipeline') return 'Quadro'
   if (route.name === 'krivus-overview' && route.query.visao === 'indicadores') return 'Indicadores'
@@ -101,7 +107,7 @@ const pageName = computed(() => {
 })
 
 function openFirst() {
-  if (matches.value.length) router.push({ name: 'krivus-client', params: { slug: matches.value[0].slug } })
+  if (matches.value.length) router.push(clientRoute(matches.value[0].slug))
 }
 
 let request = 0
@@ -138,7 +144,7 @@ watch(() => route.fullPath, () => {
 watch(() => route.name, (name, previous) => {
   search.value = ''
   if (!previous || previous === 'krivus-client') loadClients()
-  if (!previous || name === 'krivus-alerts' || ['krivus-client', 'krivus-billing'].includes(previous)) loadAlerts()
+  if (!previous || name === 'krivus-alerts' || ['krivus-client', 'krivus-billing', 'krivus-payments'].includes(previous)) loadAlerts()
 }, { immediate: true })
 </script>
 

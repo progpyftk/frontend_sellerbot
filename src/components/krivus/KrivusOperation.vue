@@ -4,7 +4,7 @@
       <div class="op-actions">
         <q-btn outline no-caps color="primary" icon="edit" label="Editar cliente" @click="openEditClient" />
         <q-btn flat no-caps color="primary" icon="flag" icon-right="expand_more" :label="stageLabel" @click="openStage" />
-        <q-btn flat no-caps color="primary" label="Cobranças" icon="payments" :to="{path:'/krivus/cobrancas', query:{ cliente: client.slug }}" />
+        <q-btn flat no-caps color="primary" label="Cobranças" icon="payments" :to="{ name: 'krivus-payments', params: { slug: client.slug } }" />
       </div>
       <div class="meta-row">
         <span v-if="client.data_inicio" class="meta-item"><q-icon name="calendar_today" /> Desde {{ formatDate(client.data_inicio) }}</span>

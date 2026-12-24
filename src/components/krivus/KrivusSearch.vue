@@ -28,11 +28,13 @@
 
 <script setup>
 import { computed,ref,watch,nextTick,onMounted,onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { phaseName } from './journey'
 
 const props=defineProps({clients:Array,menu:Array})
 const router=useRouter()
+const route=useRoute()
+const billing=computed(()=>['krivus-billing','krivus-payments'].includes(route.name))
 const visible=ref(false)
 const query=ref('')
 const field=ref(null)
@@ -40,8 +42,8 @@ const index=ref(0)
 const mac=/Mac|iPhone|iPad/.test(navigator.platform)
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 const catalog=computed(()=>[
-  ...props.clients.map(c=>({label:c.nome,note:[c.situacao_label,phaseName(c.fase),c.projeto].filter(Boolean).join(' · '),icon:'business',path:'/krivus/'+c.slug})),
-  ...props.menu.map(m=>({...m,path:router.resolve({name:m.name}).path})),
+  ...props.clients.map(c=>({label:c.nome,note:[c.situacao_label,phaseName(c.fase),c.projeto].filter(Boolean).join(' · '),icon:'business',path:(billing.value ? '/krivus/cobrancas/' : '/krivus/')+c.slug})),
+  ...props.menu.map(m=>({...m,note:m.name==='krivus-billing'?'Pagamentos por cliente':'',path:router.resolve({name:m.name}).path})),
   {label:'Quadro',icon:'view_kanban',path:'/krivus/pipeline'},
   {label:'Indicadores',icon:'insights',path:'/krivus?visao=indicadores'},
 ].map(item=>({...item, text:fold(item.label+' '+(item.note||''))})))

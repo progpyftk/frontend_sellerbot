@@ -9,7 +9,7 @@
         <q-card-section class="fields">
           <p>Escolha um mês encerrado. Você poderá conferir cada valor antes de criar as cobranças.</p>
           <q-select v-model="slug" label="Cliente" :options="options" emit-value map-options outlined autofocus
-            :disable="busy" :rules="[v => options.some(c => c.value === v) || 'Escolha um cliente ou a carteira.']" hide-bottom-space />
+            :disable="busy || locked" :rules="[v => options.some(c => c.value === v) || 'Escolha um cliente ou a carteira.']" hide-bottom-space />
           <q-input v-model="period" label="Competência" type="month" stack-label outlined :max="lastMonth" :disable="busy"
             :rules="[validPeriod]" lazy-rules hide-bottom-space />
           <p v-if="error" role="alert" class="text-negative">{{ error }}</p>
@@ -70,9 +70,9 @@ import KrivusService from 'src/services/KrivusService'
 import { datesFromToday, apiError } from './journey'
 import { formatCurrency, formatDate, formatMonth } from './billing'
 
-const props = defineProps({ clients: { type: Array, required: true } })
+const props = defineProps({ locked: Boolean, clients: { type: Array, required: true } })
 const emit = defineEmits(['saved'])
-const options = computed(() => [{ label: 'Toda a carteira', value: '' }, ...props.clients])
+const options = computed(() => props.locked ? props.clients : [{ label: 'Toda a carteira', value: '' }, ...props.clients])
 const scope = computed(() => options.value.find(c => c.value === slug.value)?.label)
 const visible = ref(false)
 const slug = ref(null)

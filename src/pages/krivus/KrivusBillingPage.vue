@@ -1,101 +1,93 @@
 <template>
   <q-page>
     <div class="kr-wrap">
-      <div class="kr-heading">
-        <div><h1>Cobranças</h1><p>Acompanhe os vencimentos e registre o que já recebeu.</p></div>
-        <div class="billing-tools">
-          <q-btn outline color="primary" no-caps label="Gerar mensalidades" icon="date_range"
-            :disable="loadingClients || clientsFailed || !clientOptions.length" @click="cycle.open(month, route.query.cliente)" />
-          <q-btn color="primary" no-caps label="Nova cobrança" icon="add" unelevated @click="openNewInvoice" />
-        </div>
-      </div>
-      <h2>Totais da carteira</h2>
-      <div class="totals kr-surface" v-if="overview">
-        <div v-for="total in totals" :key="total.label" :class="total.tone">
-          <span><q-icon :name="total.icon" size="19px" /> {{ total.label }}</span>
-          <strong>{{ formatCurrency(total.amount) }}</strong>
-        </div>
-      </div>
-      <q-skeleton v-else-if="loadingOverview" height="104px" />
-      <div v-else role="alert">Totais indisponíveis. <q-btn flat no-caps color="primary" label="Recarregar" @click="loadOverview" /></div>
-      <div class="section-heading">
-        <h2>Faturas</h2>
-        <span v-if="!loadingInvoices && !failed" aria-live="polite">{{ filtered.length }} de {{ invoices.length }}</span>
-        <q-btn v-if="hasFilters" flat dense no-caps icon="filter_alt_off" color="primary" class="q-ml-auto"
-          label="Limpar filtros" @click="clearFilters" />
-      </div>
-      <div v-if="invoices.length || hasFilters" class="kr-filters">
-        <q-select :model-value="route.query.cliente" :options="clientOptions" dense outlined emit-value map-options
-          :loading="loadingClients" label="Cliente" clearable @update:model-value="setClient">
-          <template #no-option><q-item><q-item-section>{{ clientListMessage }}</q-item-section></q-item></template>
-        </q-select>
-        <q-select v-model="statusFilter" :options="statusOptions" dense outlined emit-value map-options clearable label="Situação" />
-        <q-input v-model="month" dense outlined clearable type="month" label="Competência" stack-label />
-        <q-btn v-if="route.query.invoice" outline no-caps color="primary" label="Ver outras faturas" @click="setClient(route.query.cliente)" />
+      <div v-if="slug" class="back">
+        <router-link :to="{name:'krivus-billing'}"><q-icon name="arrow_back" /> Pagamentos</router-link>
+        <router-link v-if="account" :to="{ name:'krivus-client', params:{slug} }">Ver jornada <q-icon name="north_east" /></router-link>
       </div>
       <div v-if="clientsFailed" role="alert" class="q-mb-md">Clientes indisponíveis.
         <q-btn flat no-caps color="primary" label="Recarregar clientes" @click="loadClients" />
       </div>
-      <q-skeleton v-if="loadingInvoices" height="120px" />
-      <SbEmptyState v-else-if="failed" variant="error" title="Não foi possível consultar as faturas">
-        <template #action><q-btn flat no-caps color="primary" label="Tentar novamente" @click="loadInvoices" /></template>
-      </SbEmptyState>
-      <SbEmptyState v-else-if="!filtered.length" class="kr-surface" title="Nenhuma cobrança encontrada"
-        :message="hasFilters ? 'Confira o cliente, a competência e a situação.' : 'Não há faturas registradas na carteira.'">
-        <template #action>
-          <q-btn v-if="hasFilters" flat no-caps color="primary" label="Ver todas as faturas" @click="clearFilters" />
-          <q-btn v-else flat no-caps color="primary" label="Cadastrar primeira cobrança" @click="openNewInvoice" />
+      <q-skeleton v-else-if="slug && loadingClients" height="180px" />
+      <SbEmptyState v-else-if="slug && !account" class="kr-surface" title="Cliente não encontrado" message="Volte à lista de pagamentos e escolha outro cliente." />
+      <template v-if="!slug || (account && !clientsFailed && !loadingClients)">
+        <div class="kr-heading">
+          <div v-if="account" class="identity">
+            <div class="initials" aria-hidden="true">{{ account.nome.slice(0,2).toUpperCase() }}</div>
+            <div>
+              <h1>{{ account.nome }}</h1>
+              <p>Extrato de pagamentos<span v-if="Number(account.mensalidade) && invoices.length"> {{ formatCurrency(account.mensalidade) }}/mês · Dia {{ account.dia_vencimento }}</span></p>
+            </div>
+          </div>
+          <div v-else><h1>Cobranças</h1><p>Acompanhe os vencimentos e registre o que já recebeu.</p></div>
+          <div class="billing-tools">
+            <q-btn outline color="primary" no-caps label="Gerar mensalidades" icon="date_range"
+              :disable="loadingClients || clientsFailed || !clientOptions.length" @click="cycle.open(month, slug || route.query.cliente)" />
+            <q-btn color="primary" no-caps label="Nova cobrança" icon="add" unelevated @click="openNewInvoice" />
+          </div>
+        </div>
+        <template v-if="!slug">
+          <h2>Totais da carteira</h2>
+          <div class="totals kr-surface" v-if="overview">
+            <div v-for="total in totals" :key="total.label" :class="total.tone">
+              <span><q-icon :name="total.icon" size="19px" /> {{ total.label }}</span>
+              <strong>{{ formatCurrency(total.amount) }}</strong>
+            </div>
+          </div>
+          <q-skeleton v-else-if="loadingOverview" height="104px" />
+          <div v-else role="alert">Totais indisponíveis. <q-btn flat no-caps color="primary" label="Recarregar" @click="loadOverview" /></div>
+          <nav class="views" aria-label="Visualização de cobranças">
+            <router-link :to="{name:'krivus-billing'}" :class="{active:byClient}"><q-icon name="groups" /> Por cliente</router-link>
+            <router-link :to="{name:'krivus-billing',query:{visao:'faturas'}}" :class="{active:!byClient}"><q-icon name="receipt_long" /> Faturas</router-link>
+          </nav>
         </template>
-      </SbEmptyState>
-      <div v-else>
-        <p v-if="hasFilters" class="subtotal" role="status">
-          Em aberto nas faturas filtradas <strong>{{ formatCurrency(filteredBalance) }}</strong>
-        </p>
-        <section class="kr-surface records" aria-label="Faturas">
-          <article v-for="invoice in filtered" :key="invoice.id">
-            <div>
-              <router-link :to="{ name: 'krivus-client', params: { slug: invoice.client_slug } }">
-                {{ invoice.client_nome }}
-              </router-link>
-              <small>{{ invoice.tipo === 'setup' ? 'Implantação' : 'Mensalidade' }} · {{ formatMonth(invoice.competencia) }}</small>
-              <small v-if="invoice.descricao">{{ invoice.descricao }}</small>
-              <small v-if="invoice.nf_numero">Nota nº {{ invoice.nf_numero }}<template v-if="invoice.nf_emitida_em"> · {{ formatDate(invoice.nf_emitida_em) }}</template></small>
-            </div>
-            <div><b>{{ formatCurrency(invoice.valor) }}</b><small>Vencimento · {{ formatDate(invoice.data_vencimento) }}</small></div>
-            <div>
-              <SbBadge :variant="statusVariant(invoice.status)">{{ statusOptions.find(s => s.value === invoice.status)?.label || invoice.status }}</SbBadge>
-              <small v-if="invoice.motivo_cancelamento">{{ invoice.motivo_cancelamento }}</small>
-              <small v-if="invoice.data_pagamento">Pago em {{ formatDate(invoice.data_pagamento) }}</small>
-            </div>
-            <div class="actions">
-              <q-btn v-if="['pendente','atrasado'].includes(invoice.status)" flat no-caps icon="check_circle_outline"
-                color="positive" label="Marcar pago" :aria-label="'Marcar pago · ' + invoice.client_nome + ' · ' + formatCurrency(invoice.valor)"
-                :disable="!!paying" @click="confirmPayment(invoice)" />
-              <q-btn v-if="invoice.documento_recibo" flat no-caps color="primary" label="Recibo"
-                :disable="!!downloading" :loading="downloading === invoice.id" @click="receipt(invoice)" />
-              <q-btn v-if="!['pendente','atrasado'].includes(invoice.status)" flat no-caps color="primary"
-                label="Nota fiscal" @click="actions.open(invoice, 'note')" />
-              <q-btn v-else flat round icon="more_horiz" :aria-label="'Ações da cobrança de ' + invoice.client_nome + ' · ' + formatCurrency(invoice.valor)">
-                <q-tooltip>Nota fiscal ou cancelamento</q-tooltip>
-                <q-menu auto-close anchor="bottom right" self="top right">
-                  <q-list>
-                    <q-item clickable @click="actions.open(invoice, 'note')">
-                      <q-item-section avatar><q-icon name="description" /></q-item-section>
-                      <q-item-section>Nota fiscal</q-item-section>
-                    </q-item>
-                    <q-item clickable class="text-negative" @click="actions.open(invoice, 'cancel')">
-                      <q-item-section avatar><q-icon name="block" /></q-item-section>
-                      <q-item-section>Cancelar cobrança</q-item-section>
-                    </q-item>
-                  </q-list>
-                </q-menu>
-              </q-btn>
-            </div>
-          </article>
-        </section>
-      </div>
+        <q-skeleton v-if="loadingInvoices || (byClient && loadingClients)" height="120px" />
+        <SbEmptyState v-else-if="failed" variant="error" title="Não foi possível consultar as faturas">
+          <template #action><q-btn flat no-caps color="primary" label="Tentar novamente" @click="loadInvoices" /></template>
+        </SbEmptyState>
+        <KrivusPaymentList v-else-if="byClient && !clientsFailed" :clients="clients" :invoices="invoices" />
+        <template v-else-if="!byClient">
+          <KrivusPaymentSummary v-if="account" :client="account" :invoices="invoices" :month="month" :status="statusFilter"
+            @month="value => selectHistory({ period: value })" @filter="value => selectHistory({ status: value })"
+            @focus="id => selectHistory({ id })" @begin="Number(account.mensalidade) ? cycle.open(null, slug) : openNewInvoice()" />
+          <div class="section-heading">
+            <h2 ref="history" tabindex="-1">{{ slug ? 'Histórico de pagamentos' : 'Faturas' }}</h2>
+            <span v-if="invoices.length" aria-live="polite">{{ filtered.length }} de {{ invoices.length }}</span>
+            <q-btn v-if="hasFilters" flat dense no-caps icon="filter_alt_off" color="primary" class="q-ml-auto"
+              label="Limpar filtros" @click="clearFilters" />
+          </div>
+          <div v-if="invoices.length || hasFilters" class="kr-filters">
+            <q-select v-if="!slug" :model-value="route.query.cliente" :options="clientOptions" dense outlined emit-value map-options
+              :loading="loadingClients" label="Cliente" clearable @update:model-value="setClient">
+              <template #no-option><q-item><q-item-section>{{ clientListMessage }}</q-item-section></q-item></template>
+            </q-select>
+            <q-select v-model="statusFilter" :options="statusOptions" dense outlined emit-value map-options clearable label="Situação" />
+            <q-input v-model="month" dense outlined clearable type="month" label="Competência" stack-label />
+            <q-btn v-if="route.query.invoice" outline no-caps color="primary" label="Ver outras faturas" @click="setClient(route.query.cliente)" />
+          </div>
+          <div v-if="slug && !invoices.length && !hasFilters" class="kr-surface empty-history">
+            <q-icon name="receipt_long" size="27px" />
+            <div><b>Nenhum lançamento para {{ account.nome }}</b><small>As cobranças, os pagamentos e os recibos deste cliente ficarão aqui.</small></div>
+          </div>
+          <SbEmptyState v-else-if="!filtered.length" class="kr-surface" title="Nenhuma cobrança encontrada"
+            :message="hasFilters ? 'Confira o cliente, a competência e a situação.' : slug ? 'Ainda não há faturas para este cliente.' : 'Não há faturas registradas na carteira.'">
+            <template #action>
+              <q-btn v-if="hasFilters" flat no-caps color="primary" label="Ver todas as faturas" @click="clearFilters" />
+              <q-btn v-else flat no-caps color="primary" label="Cadastrar primeira cobrança" @click="openNewInvoice" />
+            </template>
+          </SbEmptyState>
+          <div v-else>
+            <p v-if="hasFilters && statusFilter !== 'cancelado'" class="subtotal" role="status">
+              <template v-if="filteredBalance.open">Em aberto <strong>{{ formatCurrency(filteredBalance.open) }}</strong></template>
+              <template v-if="filteredBalance.received">Recebido <strong>{{ formatCurrency(filteredBalance.received) }}</strong></template>
+            </p>
+            <KrivusInvoiceList :invoices="filtered" :detail="!!slug" :paying="paying" :downloading="downloading"
+              :status-options="statusOptions" @pay="confirmPayment" @receipt="receipt" @action="(row, action) => actions.open(row, action)" />
+          </div>
+        </template>
+      </template>
     </div>
-    <KrivusBillingCycle ref="cycle" :clients="clientOptions" @saved="showCreated" />
+    <KrivusBillingCycle ref="cycle" :locked="!!slug" :clients="clientOptions" @saved="showCreated" />
     <KrivusInvoiceActions ref="actions" @saved="refresh" />
     <q-dialog v-model="paymentDialog" :persistent="paying" aria-labelledby="payment-title">
       <q-card class="invoice-dialog">
@@ -132,7 +124,7 @@
             <q-btn flat round dense icon="close" aria-label="Fechar cobrança" :disable="savingInvoice" v-close-popup />
           </q-card-section>
           <q-card-section class="invoice-fields">
-            <q-select v-model="newInvoice.client_slug" :readonly="savingInvoice" :options="clientOptions" :loading="loadingClients"
+            <q-select v-model="newInvoice.client_slug" :readonly="!!slug || savingInvoice" :options="clientOptions" :loading="loadingClients"
               emit-value map-options label="Cliente" outlined autofocus lazy-rules hide-bottom-space
               :rules="[v => clientOptions.some(c => c.value === v) || 'Escolha um cliente da carteira.']">
               <template #no-option><q-item><q-item-section>{{ clientListMessage }}</q-item-section></q-item></template>
@@ -186,18 +178,20 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, inject, watch } from 'vue'
+import { ref, computed, onMounted, inject, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import KrivusInstallments from 'src/components/krivus/KrivusInstallments.vue'
 import KrivusBillingCycle from 'src/components/krivus/KrivusBillingCycle.vue'
 import KrivusInvoiceActions from 'src/components/krivus/KrivusInvoiceActions.vue'
-import { formatDate, formatMonth, formatCurrency } from 'src/components/krivus/billing'
+import { balance, formatDate, formatMonth, formatCurrency } from 'src/components/krivus/billing'
 import KrivusService from 'src/services/KrivusService'
 import { downloadPdf } from 'src/components/krivus/downloadPdf'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 import { apiError, datesFromToday, readAmount } from 'src/components/krivus/journey'
-import SbBadge from 'src/components/common/SbBadge.vue'
+import KrivusInvoiceList from 'src/components/krivus/KrivusInvoiceList.vue'
+import KrivusPaymentList from 'src/components/krivus/KrivusPaymentList.vue'
+import KrivusPaymentSummary from 'src/components/krivus/KrivusPaymentSummary.vue'
 
 
 const $q = useQuasar()
@@ -209,6 +203,12 @@ const overview = ref(null)
 const { clients, loading: loadingClients, failed: clientsFailed, loadClients, loadAlerts } = inject('krivus-portfolio')
 const route = useRoute()
 const router = useRouter()
+// O layout remonta esta página ao mudar o cliente. Ações pendentes mantêm o escopo original.
+const slug = route.params.slug || null
+const account = computed(() => slug && clients.value.find(c => c.slug === slug))
+const history = ref(null)
+const byClient = computed(() => !slug && !route.query.cliente && !route.query.invoice && route.query.visao !== 'faturas')
+
 const month = ref(null)
 const failed = ref(false)
 const paying = ref(false)
@@ -237,12 +237,12 @@ const totals = computed(() => [
 ])
 const clientListMessage = computed(() => loadingClients.value ? 'Carregando clientes…'
   : clientsFailed.value ? 'Não foi possível carregar os clientes.' : 'Cadastre um cliente na carteira para criar uma cobrança.')
-const hasFilters = computed(() => route.query.cliente || route.query.invoice || month.value || statusFilter.value)
+const hasFilters = computed(() => (!slug && route.query.cliente) || route.query.invoice || month.value || statusFilter.value)
 const split = computed(() => newInvoice.value.tipo === 'split')
 const installments = ref({})
 const amount = computed(() => readAmount(newInvoice.value.valor))
 
-const clientOptions = computed(() => clients.value.map((c) => ({ label: c.nome, value: c.slug })))
+const clientOptions = computed(() => clients.value.filter(c => !slug || c.slug === slug).map(c => ({ label: c.nome, value: c.slug })))
 
 const statusOptions = [
   { label: 'Pendente', value: 'pendente' },
@@ -252,14 +252,13 @@ const statusOptions = [
 ]
 
 const filtered = computed(() => invoices.value.filter(invoice =>
-  (!route.query.cliente || invoice.client_slug === route.query.cliente)
+  (slug || !route.query.cliente || invoice.client_slug === route.query.cliente)
     && (!route.query.invoice || String(invoice.id) === route.query.invoice)
     && (!month.value || invoice.competencia?.startsWith(month.value))
     && (!statusFilter.value || statusFilter.value === invoice.status)
 ))
 
-const filteredBalance = computed(() => filtered.value.reduce((sum, invoice) =>
-  ['atrasado', 'pendente'].includes(invoice.status) ? sum + Math.round(Number(invoice.valor) * 100) : sum, 0) / 100)
+const filteredBalance = computed(() => balance(filtered.value))
 
 function refresh() {
   return Promise.all([loadInvoices(), loadOverview(), loadAlerts()])
@@ -278,19 +277,27 @@ function clearFilters() {
   setClient(null)
 }
 
-function setClient(slug) {
-  router.replace({ query: { cliente: slug || undefined } })
+function setClient(selected) {
+  if (slug) router.replace({ name: 'krivus-payments', params: { slug } })
+  else router.replace({ name: 'krivus-billing', query: { visao: 'faturas', cliente: selected || undefined } })
 }
 
-function statusVariant(s) {
-  return { pendente: 'amber', pago: 'green', atrasado: 'red', cancelado: 'slate' }[s] || 'slate'
+async function selectHistory({ period = null, status = null, id }) {
+  month.value = period
+  statusFilter.value = status
+  await router.replace({ name: 'krivus-payments', params: { slug }, query: { invoice: id } })
+  await nextTick()
+  history.value?.focus({ preventScroll: true })
+  history.value?.scrollIntoView({ block: $q.screen.lt.md ? 'start' : 'nearest' })
 }
 
 async function loadInvoices() {
   loadingInvoices.value = true
   try {
     failed.value = false
-    invoices.value = (await KrivusService.getAllInvoices()).data
+    const { data } = slug ? await KrivusService.getInvoices(encodeURIComponent(slug)) : await KrivusService.getAllInvoices()
+    invoices.value = slug ? data.filter(row => row.client_slug === slug).sort((a,b) =>
+      b.competencia.localeCompare(a.competencia) || b.data_vencimento.localeCompare(a.data_vencimento)) : data
   } catch {
     failed.value = true
   } finally {
@@ -299,6 +306,7 @@ async function loadInvoices() {
 }
 
 async function loadOverview() {
+  if (slug) return
   loadingOverview.value = true
   try {
     const res = await KrivusService.getBillingOverview()
@@ -371,7 +379,8 @@ function showDuplicate() {
   newInvoiceDialog.value = false
   month.value = null
   statusFilter.value = null
-  router.replace({ query: { cliente: client_slug, invoice: id } })
+  if (slug) selectHistory({ id })
+  else router.replace({ query: { cliente: client_slug, invoice: id } })
 }
 
 const outsideContract = computed(() => {
@@ -413,7 +422,7 @@ function openNewInvoice() {
   invoiceError.value = ''
   installments.value = { descricao: 'Implantação', valor: '', vencimento_assinatura: '', vencimento_entrega: '' }
   newInvoice.value = {
-    client_slug: route.query.cliente || null,
+    client_slug: slug || route.query.cliente || null,
     tipo: 'setup',
     competencia: month.value || today.value.slice(0, 7),
     data_vencimento: due.value,
@@ -451,6 +460,27 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.empty-history { padding: 24px; display: flex; align-items: center; gap: 14px; overflow-wrap: anywhere; }
+.empty-history .q-icon { color: var(--kr-muted); }
+.back, .identity, .views, .back a, .views a { display: flex; align-items: center; gap: 8px; }
+.back { justify-content: space-between; margin-bottom: 15px; }
+.back a, .views a { color: var(--kr-muted); font-weight: 700; text-decoration: none; min-height: 40px; }
+.back a:hover, .back a:last-child { color: var(--kr-wine); }
+.back .q-icon, .views .q-icon { font-size: 19px; }
+.identity { gap: 16px; overflow-wrap: anywhere; }
+@media(min-width:671px) { .identity p span::before { content: ' ·'; } }
+.initials { background: #d5f3ec; color: #096a5c; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 19px; font-size: 22px; font-weight: 800; flex: none; }
+.views { margin: 22px 0; border-bottom: 1px solid var(--kr-line); gap: 24px; }
+.views a { border-bottom: 3px solid transparent; padding: 9px 4px; margin-bottom: -1px; }
+.views a:hover, .views a.active { color: var(--kr-wine); border-color: currentColor; }
+.section-heading h2 { scroll-margin-top: 86px; }
+@media (max-width: 670px) {
+  .identity { gap: 10px; }
+  .identity p span { display: block; font-size: 13px; }
+
+  .initials { width: 46px; height: 46px; border-radius: 14px; font-size: 17px; }
+}
+
 .kr-wrap h2 { font-size: 19px; margin: 26px 0 14px; font-weight: 750; line-height: 1.3; }
 .section-heading { display: flex; align-items: center; gap: 12px; margin: 26px 0 14px; flex-wrap: wrap; }
 .section-heading h2 { margin: 0; }
@@ -467,17 +497,9 @@ onMounted(() => {
 .received .q-icon { color: #087968; }
 .subtotal { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--kr-muted); }
 .subtotal strong { color: var(--kr-ink); font-variant-numeric: tabular-nums; }
-.records article { display: grid; grid-template-columns: 1.4fr 1fr .8fr 200px; gap: 16px; align-items: center; padding: 18px 22px; overflow-wrap: anywhere; transition: background .18s; }
-.records article:hover, .records article:focus-within { background: #f5f7fa; }
-.records article + article { border-top: 1px solid var(--kr-line); }
-.records article a { color: var(--kr-wine); font-weight: 750; text-decoration: none; }
-.records article a:hover { text-decoration: underline; }
-.records article b { font-variant-numeric: tabular-nums; }
-small { display: block; margin-top: 5px; }
-.actions, .billing-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.billing-tools { gap: 10px; }
+small { display:block; margin-top:5px; }
+.billing-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 670px) { .billing-tools, .billing-tools .q-btn { width: 100%; } }
-.records .q-btn { min-height: 44px; padding-inline: 8px; }
 .invoice-dialog { width: min(520px, 95vw); color: #10283a; }
 .invoice-dialog .q-card__actions { position: sticky; bottom: 0; background: white; z-index: 1; }
 .invoice-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; overflow-wrap: anywhere; }
@@ -487,10 +509,6 @@ small { display: block; margin-top: 5px; }
 .dates { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0, 1fr)); align-items: start; }
 .preview { background: #f5f7fa; display: flex; align-items: center; justify-content: space-between; padding: 15px; gap: 10px; border-radius: 12px; flex-wrap: wrap; }
 .preview strong { color: #087968; margin: 0; }
-@media (max-width: 820px) {
-  .records article { grid-template-columns: repeat(2,minmax(0, 1fr)); padding: 14px; gap: 12px; }
-  .records .q-btn { padding-inline: 4px; }
-}
 @media (max-width: 670px) {
   .totals { grid-template-columns: 1fr; padding: 2px 15px; }
   .totals > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; flex-wrap: wrap; }
@@ -499,12 +517,5 @@ small { display: block; margin-top: 5px; }
 }
 @media (max-width: 480px) {
   .dates { grid-template-columns: 1fr; }
-  .records article { grid-template-columns: minmax(0,1fr) auto; }
-  .records article > :first-child, .records .actions { grid-column: 1/-1; }
-  .records article > :nth-child(3) { text-align: right; max-width: 126px; }
-  .records .actions { justify-self: stretch; }
-  .actions .q-btn.q-btn--round { flex: 0 0 46px; border-radius: 12px; }
-  .actions .q-btn { flex: auto; background: #f3f7f8; }
 }
-@media (prefers-reduced-motion: reduce) { .records article { transition: none; } }
 </style>
