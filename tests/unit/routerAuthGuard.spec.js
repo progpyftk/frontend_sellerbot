@@ -11,6 +11,8 @@ function makeStore({ isAuthenticated = false, currentUser = null } = {}) {
     isAuthenticated,
     currentUser,
     fetchCurrentUser: vi.fn(async () => {}),
+    sessionChecked: false,
+    refreshSession: vi.fn(async function () { this.sessionChecked = true }),
   }
 }
 
@@ -71,12 +73,6 @@ describe('authGuard — rotas privadas preservadas', () => {
     expect(calls).toEqual(['/app'])
   })
 
-  it('logado em /signup: redireciona para /app', async () => {
-    const store = makeStore({ isAuthenticated: true, currentUser: { id: 1 } })
-    const calls = await runGuard({ path: '/signup', name: 'signup' }, store)
-    expect(calls).toEqual(['/app'])
-  })
-
   it('logado não-staff em /krivus: redireciona para /app', async () => {
     const store = makeStore({ isAuthenticated: true, currentUser: { id: 1, is_staff: false } })
     const calls = await runGuard({ path: '/krivus/clientes', name: 'krivus' }, store)
@@ -87,5 +83,34 @@ describe('authGuard — rotas privadas preservadas', () => {
     const store = makeStore({ isAuthenticated: true, currentUser: { id: 1, is_staff: true } })
     const calls = await runGuard({ path: '/krivus/clientes', name: 'krivus' }, store)
     expect(calls).toEqual([undefined])
+  })
+})
+
+describe('authGuard — áreas do login de cliente (KRV-32)', () => {
+  const user = (areas) => ({ id: 1, areas: { vendas: 'oculto', anuncios: 'consulta', ...areas } })
+  const visit = (name, store) => runGuard({ path: '/app/' + name, name }, store)
+
+  it('leva à primeira tela liberada quando a pedida está oculta ou não está no mapa', async () => {
+    for (const name of ['dashboard', 'fiscal', 'tela-nova']) {
+      const store = makeStore({ isAuthenticated: true, currentUser: user() })
+      expect(await visit(name, store)).toEqual([{ name: 'items', replace: true }])
+    }
+  })
+  it('sem nenhuma área, sobra a tela do próprio login', async () => {
+    const store = makeStore({ isAuthenticated: true, currentUser: { id: 1, areas: {} } })
+    expect(await visit('dashboard', store)).toEqual([{ name: 'user-config', replace: true }])
+    expect(await visit('user-config', store)).toEqual([undefined])
+  })
+  it('login sem limite abre tudo', async () => {
+    const store = makeStore({ isAuthenticated: true, currentUser: { id: 1, areas: null } })
+    expect(await visit('fiscal', store)).toEqual([undefined])
+    expect(store.currentRoute).toBe('fiscal')
+  })
+  it('sessão antiga espera as áreas antes de abrir; depois não repete a consulta', async () => {
+    const store = makeStore({ isAuthenticated: true, currentUser: { id: 1 } })
+    store.refreshSession = vi.fn(async () => { store.sessionChecked = true; store.currentUser = user() })
+    expect(await visit('fiscal', store)).toEqual([{ name: 'items', replace: true }])
+    await visit('items', store)
+    expect(store.refreshSession).toHaveBeenCalledOnce()
   })
 })

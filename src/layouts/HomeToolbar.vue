@@ -30,7 +30,6 @@
         <!-- Deslogado (só desktop) -->
         <template v-if="!store.isAuthenticated">
           <q-btn flat no-caps label="Entrar" class="gt-sm nav-btn q-mr-xs" @click="goToLogin" />
-          <q-btn unelevated color="primary" no-caps label="Criar conta" class="gt-sm cta-btn" @click="goToSignup" />
         </template>
 
         <!-- Logado (só desktop) -->
@@ -63,7 +62,6 @@
           <div class="mobile-auth">
             <template v-if="!store.isAuthenticated">
               <q-btn outline color="primary" no-caps label="Entrar" class="full-width q-mb-sm" @click="goToLogin(); mobileOpen = false" />
-              <q-btn unelevated color="primary" no-caps label="Criar conta" class="full-width" @click="goToSignup(); mobileOpen = false" />
             </template>
             <template v-else>
               <q-btn unelevated color="primary" no-caps label="Acessar SellerBot" icon="smart_toy" class="full-width q-mb-sm" @click="goToApp(); mobileOpen = false" />
@@ -87,7 +85,6 @@ const loggingOut = ref(false)
 const mobileOpen = ref(false)
 
 const goToLogin  = () => router.push('/login')
-const goToSignup = () => router.push('/signup')
 const goToApp    = () => router.push('/app')
 
 const handleLogout = async () => {

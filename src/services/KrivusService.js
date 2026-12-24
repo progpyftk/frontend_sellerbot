@@ -241,6 +241,23 @@ export default {
     return api.delete(`/api/krivus/clients/${clientSlug}/tasks/${id}/`)
   },
 
+  // Acessos do cliente ao SellerBot (KRV-32)
+  getAccesses(slug) {
+    return api.get(`/api/krivus/clients/${slug}/accesses/`)
+  },
+  createAccess(slug, data) {
+    return api.post(`/api/krivus/clients/${slug}/accesses/`, data)
+  },
+  linkAccess(slug, userId) {
+    return api.post(`/api/krivus/clients/${slug}/accesses/link/`, { user_id: userId })
+  },
+  updateAccess(slug, id, data) {
+    return api.patch(`/api/krivus/clients/${slug}/accesses/${id}/`, data)
+  },
+  resetAccessPassword(slug, id) {
+    return api.post(`/api/krivus/clients/${slug}/accesses/${id}/reset-password/`)
+  },
+
   // Alertas (KRV-11)
   getAlerts() {
     return api.get('/api/krivus/alerts/')

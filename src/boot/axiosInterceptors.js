@@ -1,6 +1,7 @@
 // src/boot/axiosInterceptors.js
 import { getAccessToken, getRefreshToken, setAccessToken, clearTokens } from "src/services/tokenService";
 import { useStore } from "src/stores/store";
+import { Notify } from "quasar";
 import { api } from "./axios";
 import { nomeConta } from "src/utils/nomeConta";
 
@@ -46,6 +47,11 @@ export const setupInterceptors = (store) => {
     },
     async (error) => {
       const originalRequest = error.config;
+
+      // Ação fora do que o login pode fazer (KRV-32): explica em vez de falhar em silêncio.
+      if (error.response?.data?.code === "area_bloqueada" && originalRequest.method !== "get") {
+        Notify.create({ type: "warning", message: error.response.data.detail });
+      }
 
       if (
         error.response &&

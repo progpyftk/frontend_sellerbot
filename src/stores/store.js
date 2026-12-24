@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { api } from "boot/axios";
+import { AREA_POR_ROTA } from "src/utils/acessos";
 
 // Veja se não há duas linhas importando as mesmas coisas do tokenService
 import {
@@ -12,13 +13,16 @@ export const useStore = defineStore("main", {
     authToken: getAccessToken() || "",
     refreshToken: getRefreshToken() || "",
     currentUser: JSON.parse(localStorage.getItem("currentUser")) || null,
+    currentRoute: null, // tela aberta: decide se a área dela é só de consulta
+    sessionChecked: false, // dados do usuário já conferidos no servidor nesta carga da página
   }),
 
   // Um getter para a interface saber facilmente se está logado
   getters: {
     isAuthenticated: (state) => !!state.authToken,
-    isReadOnly: (state) => state.currentUser?.is_read_only === true || state.currentUser?.role === "read_only",
-    canWrite: (state) => !(state.currentUser?.is_read_only === true || state.currentUser?.role === "read_only"),
+    isReadOnly: (state) => state.currentUser?.is_read_only === true || state.currentUser?.role === "read_only" ||
+      state.currentUser?.areas?.[AREA_POR_ROTA[state.currentRoute]] === "consulta",
+    canWrite() { return !this.isReadOnly },
   },
 
   actions: {
@@ -45,6 +49,19 @@ export const useStore = defineStore("main", {
       api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
     },
 
+    // Atualiza áreas e dados da sessão salva sem derrubar o login por falha de rede.
+    async refreshSession() {
+      this.sessionChecked = true;
+      try {
+        const { data } = await api.get("/users/me/");
+        if (!this.isAuthenticated) return;
+        this.currentUser = data;
+        localStorage.setItem("currentUser", JSON.stringify(data));
+      } catch (error) {
+        console.error("Erro ao atualizar a sessão:", error);
+      }
+    },
+
     async fetchCurrentUser() {
       try {
         const response = await api.get("/users/me/");
@@ -69,6 +86,7 @@ export const useStore = defineStore("main", {
       this.authToken = "";
       this.refreshToken = "";
       this.currentUser = null;
+      this.sessionChecked = false;
 
       clearTokens();
       delete api.defaults.headers.common["Authorization"];

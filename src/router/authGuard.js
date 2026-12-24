@@ -1,3 +1,5 @@
+import { podeAbrir, primeiraRota } from "src/utils/acessos";
+
 // Guarda global de navegação, extraída de src/router/index.js (IDV-13) para
 // permitir teste unitário direto das regras de acesso sem router/Pinia/Quasar.
 // A landing pública (rota "landing") NÃO hidrata sessão: visitante anônimo,
@@ -11,9 +13,10 @@ export const PUBLIC_LANDING_ROUTE = "landing";
  * Aplica as regras de acesso do SellerBot.
  *
  * Contrato: mesmas regras históricas de src/router/index.js —
- * (1) /app* exige autenticação; (2) logado em /login ou /signup vai a /app;
+ * (1) /app* exige autenticação; (2) logado em /login vai a /app;
  * (3) token salvo sem usuário hidrata currentUser (exceto na landing);
- * (4) /krivus* exige staff.
+ * (4) /krivus* exige staff;
+ * (5) login com limite de áreas só abre as telas liberadas no CRM (KRV-32).
  *
  * @param {import('vue-router').RouteLocationNormalized} to
  * @param {import('vue-router').RouteLocationNormalized} from
@@ -31,7 +34,7 @@ export async function authGuard(to, from, next, store) {
   }
 
   // Regra de Ouro: Se o usuário já está logado e tenta voltar pra tela de login, joga ele pro /app
-  if ((to.path === "/login" || to.path === "/signup") && isLoggedIn) {
+  if (to.path === "/login" && isLoggedIn) {
     return next("/app");
   }
 
@@ -40,9 +43,22 @@ export async function authGuard(to, from, next, store) {
     await store.fetchCurrentUser();
   }
 
+  // Sessão salva: confere no servidor uma vez por carga. Só espera se ela ainda não conhece as áreas.
+  else if (to.name !== PUBLIC_LANDING_ROUTE && isLoggedIn && !store.sessionChecked) {
+    const refresh = store.refreshSession();
+    if (store.currentUser.areas === undefined) await refresh;
+  }
+
   // Krivus CRM: apenas staff
   if (to.path.startsWith("/krivus") && !store.currentUser?.is_staff) {
     return next("/app");
+  }
+
+  if (requiresAuth) {
+    if (!podeAbrir(store.currentUser, to.name)) {
+      return next({ name: primeiraRota(store.currentUser), replace: true });
+    }
+    store.currentRoute = to.name;
   }
 
   // Se passou por tudo, deixa a navegação seguir normalmente

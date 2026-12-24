@@ -8,9 +8,9 @@ const routes = [
     component: () => import("pages/LandingPage.vue"),
   },
   {
+    // Cadastro público fechado (KRV-32): a equipe cria os logins no CRM.
     path: "/signup",
-    name: "signup",
-    component: () => import("pages/SignupPage.vue"),
+    redirect: "/login",
   },
   {
     path: "/login",

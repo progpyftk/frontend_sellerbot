@@ -47,6 +47,7 @@
         @open-document="openDoc" @new-document="m => editor.create(m.fase || phase, m.id)" @wizard="startWizard" />
       <KrivusRegistration v-else-if="tab === 'cadastro'" :client="client" @refresh="refresh" />
       <KrivusContract v-else-if="tab === 'contrato'" :client="client" @refresh="refresh" @open-document="openById" />
+      <KrivusAccesses v-else-if="tab === 'acessos'" :key="client.slug" :client="client" />
       <KrivusTraining v-else-if="tab === 'treinamento'" :client="client" :documents="documents" @refresh="refresh"
         @open-document="openById" @release="id => deliveries.open(documents.find(d => d.id === id))" />
       <template v-else>
@@ -232,14 +233,15 @@ import KrivusDeliveries from './KrivusDeliveries.vue'
 const KrivusOperation = defineAsyncComponent(() => import('./KrivusOperation.vue'))
 const KrivusRegistration = defineAsyncComponent(() => import('./KrivusRegistration.vue'))
 const KrivusContract = defineAsyncComponent(() => import('./KrivusContract.vue'))
+const KrivusAccesses = defineAsyncComponent(() => import('./KrivusAccesses.vue'))
 const KrivusTraining = defineAsyncComponent(() => import('./KrivusTraining.vue'))
 const { slug } = defineProps({ slug: { type: String, required: true } })
 const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
 const portfolio = inject('krivus-portfolio', null)
-const tabs = { jornada:'Jornada', cadastro:'Cadastro', documentos:'Documentos', contrato:'Contrato', treinamento:'Treinamento', historico:'Histórico', operacao:'Operação' }
-const tabIcons = { jornada:'route', cadastro:'badge', documentos:'folder_open', contrato:'assignment', treinamento:'school', historico:'history', operacao:'tune' }
+const tabs = { jornada:'Jornada', cadastro:'Cadastro', documentos:'Documentos', contrato:'Contrato', treinamento:'Treinamento', acessos:'Acessos', historico:'Histórico', operacao:'Operação' }
+const tabIcons = { jornada:'route', cadastro:'badge', documentos:'folder_open', contrato:'assignment', treinamento:'school', acessos:'vpn_key', historico:'history', operacao:'tune' }
 const compact = computed(() => $q.screen.width < 930 || ($q.screen.gt.sm && $q.screen.width < 1240))
 const mainTabs = { jornada: tabs.jornada, documentos: tabs.documentos }
 const visibleTabs = computed(() => compact.value ? mainTabs : tabs)

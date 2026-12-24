@@ -81,10 +81,14 @@
 
 <script setup>
 import { ref, reactive, onMounted } from "vue";
+import { useQuasar } from "quasar";
+import { api } from "src/boot/axios";
+import { normalizeUsername } from "src/utils/username";
 import { useStore } from "src/stores/store"; // Pega o store para acessar currentUser
 
 // Acessa o store para buscar o usuário autenticado
 const store = useStore();
+const $q = useQuasar();
 
 // Formulário de dados do usuário
 const form = reactive({
@@ -113,19 +117,23 @@ const updateUser = async () => {
 
   try {
     const response = await api.put("/users/me/", {
-      username: form.username,
+      username: normalizeUsername(form.username),
       email: form.email,
       password: form.password || undefined, // Só envia a senha se ela foi alterada
       password_confirmation: form.password_confirmation || undefined,
     });
 
-    console.log("Dados atualizados com sucesso:", response.data);
-    alert("Dados atualizados com sucesso");
+    store.currentUser = response.data;
+    localStorage.setItem("currentUser", JSON.stringify(response.data));
+    form.username = response.data.username;
+    form.password = form.password_confirmation = "";
+    showPasswordFields.value = false;
+    $q.notify({ type: "positive", message: "Dados atualizados." });
   } catch (error) {
     if (error.response && error.response.data) {
       handleValidationErrors(error.response.data);
     } else {
-      console.error("Erro ao atualizar dados do usuário:", error);
+      $q.notify({ type: "negative", message: "Não foi possível salvar. Tente novamente." });
     }
   } finally {
     loading.value = false;

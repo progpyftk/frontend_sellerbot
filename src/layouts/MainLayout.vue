@@ -29,7 +29,7 @@
         <nav class="sidebar-nav">
 
           <!-- Dashboard — item fixo fora do aninhamento -->
-          <router-link to="/app/dashboard" custom v-slot="{ isActive, navigate }">
+          <router-link v-if="podeAbrir(currentUser, 'dashboard')" to="/app/dashboard" custom v-slot="{ isActive, navigate }">
             <button :class="['nav-item', 'nav-item--top', isActive && 'nav-item--active']" @click="navigate">
               <span class="nav-icon-wrap">
                 <q-icon name="mdi-view-dashboard" size="16px" />
@@ -40,7 +40,7 @@
 
           <div class="nav-sep" />
 
-          <template v-for="(section, si) in menuSections" :key="si">
+          <template v-for="section in menuSections" :key="section.title">
 
             <!-- Raiz que é o próprio destino (FINT-19): a seção leva à tela, não abre submenu.
                  Sem chevron porque não há o que expandir. -->
@@ -57,8 +57,8 @@
             </router-link>
 
             <!-- Section header -->
-            <button v-else :class="['nav-section', expandedSections.includes(si) && 'nav-section--open']"
-              @click="toggleSection(si)">
+            <button v-else :class="['nav-section', expandedSections.includes(section.title) && 'nav-section--open']"
+              @click="toggleSection(section.title)">
               <span v-if="section.ml" class="mkt-badge mkt-badge--ml">ML</span>
               <span v-else-if="section.shopee" class="mkt-badge mkt-badge--shopee">SHOPEE</span>
               <span v-else-if="section.tiktokshop" class="mkt-badge mkt-badge--tiktokshop">TIKTOK</span>
@@ -67,11 +67,11 @@
               </span>
               <span class="nav-section-label">{{ section.title }}</span>
               <q-icon name="expand_more" size="14px"
-                :class="['nav-chevron', expandedSections.includes(si) && 'nav-chevron--open']" />
+                :class="['nav-chevron', expandedSections.includes(section.title) && 'nav-chevron--open']" />
             </button>
 
             <!-- Itens aninhados -->
-            <div v-if="!section.route" class="nav-children" :class="expandedSections.includes(si) && 'nav-children--open'">
+            <div v-if="!section.route" class="nav-children" :class="expandedSections.includes(section.title) && 'nav-children--open'">
               <router-link v-for="item in section.items" :key="item.route" :to="{ name: item.route }" custom
                 v-slot="{ isActive, navigate }">
                 <button :class="['nav-item', (isActive || item.route === route.meta?.menu) && 'nav-item--active']" @click="navigate">
@@ -95,7 +95,7 @@
           </q-avatar>
           <div class="sidebar-user-info">
             <div class="sidebar-user-name">{{ currentUser.username }}</div>
-            <div class="sidebar-user-role">Administrador</div>
+            <div class="sidebar-user-role">{{ currentUser.is_staff ? 'Administrador' : currentUser.is_read_only ? 'Consulta' : 'Cliente' }}</div>
           </div>
           <q-btn flat round dense icon="logout" class="sidebar-logout" @click="handleLogout">
             <q-tooltip anchor="top middle" self="bottom middle" :offset="[0, 6]">Sair</q-tooltip>
@@ -172,6 +172,7 @@ import { useStore } from "src/stores/store"
 import { useRoute, useRouter } from "vue-router"
 import { useQuasar } from "quasar"
 import FeedbackFAB from "src/components/common/FeedbackFAB.vue"
+import { filtrarMenu, podeAbrir } from "src/utils/acessos"
 
 const store = useStore()
 const router = useRouter()
@@ -181,7 +182,7 @@ const drawer = ref($q.screen.gt.sm)
 const currentUser = computed(() => store.currentUser)
 const defaultAvatar = "https://cdn.quasar.dev/img/boy-avatar.png"
 
-const menuSections = [
+const allSections = [
   {
     title: "Mercado Livre",
     ml: true,
@@ -264,14 +265,17 @@ const menuSections = [
   },
 ]
 
+// Login de cliente vê só o que a equipe liberou no CRM (KRV-32).
+const menuSections = computed(() => filtrarMenu(allSections, currentUser.value))
+
 // A seção da rota ativa já abre expandida, para a função em uso não ficar escondida.
 // `meta.menu` (PROMO-IA-45): rotas irmãs do advisor marcam o item do sidebar pelo menu,
 // não pelo nome exato da rota — antes só a rota raiz ficava ativa.
 // `items` é opcional: a seção que é o próprio destino (FINT-19) não tem filho para procurar.
-const activeSectionIndex = menuSections.findIndex((section) =>
+const activeSection = menuSections.value.find((section) =>
   section.items?.some((item) => item.route === route.name || item.route === route.meta?.menu),
 )
-const expandedSections = ref([...new Set([0, 1, activeSectionIndex].filter((index) => index >= 0))])
+const expandedSections = ref([...new Set(["Mercado Livre", "Shopee", activeSection?.title].filter(Boolean))])
 const toggleSection = (i) => {
   const idx = expandedSections.value.indexOf(i)
   if (idx >= 0) expandedSections.value.splice(idx, 1)

@@ -66,15 +66,7 @@
           </q-card-section>
 
           <q-card-section class="text-center q-pa-none q-pt-md">
-            <span class="sb-auth-foot">Ainda não tem conta?</span>
-            <q-btn
-              flat
-              no-caps
-              label="Criar conta"
-              color="primary"
-              @click="goToSignup"
-              class="q-mt-xs"
-            />
+            <span class="sb-auth-foot">Os acessos são criados pela equipe Krivus.</span>
           </q-card-section>
         </q-card>
       </q-page>
@@ -180,9 +172,6 @@ const handleLoginError = (error) => {
   }
 };
 
-const goToSignup = () => {
-  router.push("/signup");
-};
 </script>
 
 <style lang="scss" scoped>
