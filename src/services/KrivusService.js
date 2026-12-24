@@ -126,6 +126,19 @@ export default {
   createInvoice(clientSlug, data) {
     return api.post(`/api/krivus/clients/${clientSlug}/invoices/`, data)
   },
+  generateInvoices(competencia, slug, previa = null) {
+    const path = slug ? `clients/${slug}/` : ''
+    return api.post(`/api/krivus/${path}invoices/generate/`, { competencia, simular: !previa, previa })
+  },
+  createInstallments(slug, payload) {
+    return api.post(`/api/krivus/clients/${slug}/invoices/installments/`, payload)
+  },
+  cancelInvoice(slug, id, motivo) {
+    return api.post(`/api/krivus/clients/${slug}/invoices/${id}/cancel/`, { motivo })
+  },
+  registerFiscalNote(slug, id, data) {
+    return api.patch(`/api/krivus/clients/${slug}/invoices/${id}/`, data)
+  },
   markInvoicePaid(clientSlug, invoiceId, paidOn) {
     return api.post(`/api/krivus/clients/${clientSlug}/invoices/${invoiceId}/mark-paid/`, { data_pagamento: paidOn })
   },

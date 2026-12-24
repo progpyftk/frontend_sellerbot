@@ -3,7 +3,11 @@
     <div class="kr-wrap">
       <div class="kr-heading">
         <div><h1>Cobranças</h1><p>Acompanhe os vencimentos e registre o que já recebeu.</p></div>
-        <q-btn color="primary" no-caps label="Nova cobrança" icon="add" unelevated @click="openNewInvoice" />
+        <div class="billing-tools">
+          <q-btn outline color="primary" no-caps label="Gerar mensalidades" icon="date_range"
+            :disable="loadingClients || clientsFailed || !clientOptions.length" @click="cycle.open(month, route.query.cliente)" />
+          <q-btn color="primary" no-caps label="Nova cobrança" icon="add" unelevated @click="openNewInvoice" />
+        </div>
       </div>
       <h2>Totais da carteira</h2>
       <div class="totals kr-surface" v-if="overview">
@@ -55,6 +59,7 @@
               </router-link>
               <small>{{ invoice.tipo === 'setup' ? 'Implantação' : 'Mensalidade' }} · {{ formatMonth(invoice.competencia) }}</small>
               <small v-if="invoice.descricao">{{ invoice.descricao }}</small>
+              <small v-if="invoice.nf_numero">Nota nº {{ invoice.nf_numero }}<template v-if="invoice.nf_emitida_em"> · {{ formatDate(invoice.nf_emitida_em) }}</template></small>
             </div>
             <div><b>{{ formatCurrency(invoice.valor) }}</b><small>Vencimento · {{ formatDate(invoice.data_vencimento) }}</small></div>
             <div>
@@ -62,17 +67,36 @@
               <small v-if="invoice.motivo_cancelamento">{{ invoice.motivo_cancelamento }}</small>
               <small v-if="invoice.data_pagamento">Pago em {{ formatDate(invoice.data_pagamento) }}</small>
             </div>
-            <div v-if="['pendente','atrasado'].includes(invoice.status) || invoice.documento_recibo" class="actions">
+            <div class="actions">
               <q-btn v-if="['pendente','atrasado'].includes(invoice.status)" flat no-caps icon="check_circle_outline"
                 color="positive" label="Marcar pago" :aria-label="'Marcar pago · ' + invoice.client_nome + ' · ' + formatCurrency(invoice.valor)"
                 :disable="!!paying" @click="confirmPayment(invoice)" />
-              <q-btn v-if="invoice.documento_recibo" flat no-caps icon="receipt_long" color="primary" label="Recibo"
+              <q-btn v-if="invoice.documento_recibo" flat no-caps color="primary" label="Recibo"
                 :disable="!!downloading" :loading="downloading === invoice.id" @click="receipt(invoice)" />
+              <q-btn v-if="!['pendente','atrasado'].includes(invoice.status)" flat no-caps color="primary"
+                label="Nota fiscal" @click="actions.open(invoice, 'note')" />
+              <q-btn v-else flat round icon="more_horiz" :aria-label="'Ações da cobrança de ' + invoice.client_nome + ' · ' + formatCurrency(invoice.valor)">
+                <q-tooltip>Nota fiscal ou cancelamento</q-tooltip>
+                <q-menu auto-close anchor="bottom right" self="top right">
+                  <q-list>
+                    <q-item clickable @click="actions.open(invoice, 'note')">
+                      <q-item-section avatar><q-icon name="description" /></q-item-section>
+                      <q-item-section>Nota fiscal</q-item-section>
+                    </q-item>
+                    <q-item clickable class="text-negative" @click="actions.open(invoice, 'cancel')">
+                      <q-item-section avatar><q-icon name="block" /></q-item-section>
+                      <q-item-section>Cancelar cobrança</q-item-section>
+                    </q-item>
+                  </q-list>
+                </q-menu>
+              </q-btn>
             </div>
           </article>
         </section>
       </div>
     </div>
+    <KrivusBillingCycle ref="cycle" :clients="clientOptions" @saved="showCreated" />
+    <KrivusInvoiceActions ref="actions" @saved="refresh" />
     <q-dialog v-model="paymentDialog" :persistent="paying" aria-labelledby="payment-title">
       <q-card class="invoice-dialog">
         <q-form v-if="paymentInvoice" @submit="registerPayment">
@@ -108,7 +132,7 @@
             <q-btn flat round dense icon="close" aria-label="Fechar cobrança" :disable="savingInvoice" v-close-popup />
           </q-card-section>
           <q-card-section class="invoice-fields">
-            <q-select v-model="newInvoice.client_slug" :options="clientOptions" :loading="loadingClients"
+            <q-select v-model="newInvoice.client_slug" :readonly="savingInvoice" :options="clientOptions" :loading="loadingClients"
               emit-value map-options label="Cliente" outlined autofocus lazy-rules hide-bottom-space
               :rules="[v => clientOptions.some(c => c.value === v) || 'Escolha um cliente da carteira.']">
               <template #no-option><q-item><q-item-section>{{ clientListMessage }}</q-item-section></q-item></template>
@@ -117,7 +141,7 @@
               <q-btn v-if="clientsFailed" flat no-caps color="primary" label="Tentar novamente" @click="loadClients" />
               <q-btn v-else flat no-caps color="primary" label="Ir à carteira" :to="{ name: 'krivus-overview' }" />
             </div>
-            <q-select v-model="newInvoice.tipo" :options="invoiceTypes" emit-value map-options label="Tipo de cobrança" outlined />
+            <q-select v-model="newInvoice.tipo" :readonly="savingInvoice" :options="invoiceTypes" emit-value map-options label="Tipo de cobrança" outlined />
             <div v-if="newInvoice.tipo === 'mensalidade' && selectedClient" class="contract-note">
               <b v-if="Number(selectedClient.mensalidade)">Mensalidade fixa de {{ formatCurrency(selectedClient.mensalidade) }}</b>
               <b v-else>Sem mensalidade cadastrada</b>
@@ -125,32 +149,35 @@
               <small v-if="outsideContract" role="alert" class="text-negative">Este mês está fora da vigência do contrato. Escolha outra competência.</small>
               <small v-else-if="checkAmount" role="status">O contrato não cobre o mês inteiro. Confira a vigência e informe o valor proporcional.</small>
             </div>
-            <div class="dates">
-              <q-input v-model="newInvoice.competencia" label="Competência" type="month" outlined stack-label
-                lazy-rules hide-bottom-space :rules="[v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v) || 'Informe o mês faturado.']" />
-              <q-input v-model="newInvoice.data_vencimento" label="Vencimento" type="date" outlined stack-label
-                lazy-rules hide-bottom-space :rules="[v => !!v || 'Informe o vencimento.']" />
-            </div>
-            <div v-if="duplicate" class="duplicate" role="alert">
-              Já existe uma mensalidade de {{ formatCurrency(duplicate.valor) }} nesta competência.
-              <q-btn flat no-caps color="primary" label="Ver cobrança" @click="showDuplicate" />
-            </div>
-            <q-input v-model="newInvoice.valor" label="Valor da cobrança" prefix="R$" inputmode="decimal" placeholder="0,00"
-              outlined lazy-rules hide-bottom-space :rules="[() => amount > 0 || 'Use um valor positivo de até 8 dígitos e 2 casas decimais.']" />
-            <div class="preview" aria-live="polite">
-              <div>
-                <span>Total a cobrar</span>
-                <small v-if="!newInvoice.data_vencimento">Sem vencimento</small>
-                <small v-else-if="newInvoice.data_vencimento < today" class="text-negative">Em atraso desde {{ formatDate(newInvoice.data_vencimento) }}</small>
-                <small v-else>Vence em {{ formatDate(newInvoice.data_vencimento) }}</small>
+            <KrivusInstallments v-if="split" v-model="installments" :readonly="savingInvoice" />
+            <template v-else>
+              <div class="dates">
+                <q-input v-model="newInvoice.competencia" label="Competência" type="month" outlined stack-label
+                  lazy-rules hide-bottom-space :rules="[v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v) || 'Informe o mês faturado.']" />
+                <q-input v-model="newInvoice.data_vencimento" label="Vencimento" type="date" outlined stack-label
+                  lazy-rules hide-bottom-space :rules="[v => !!v || 'Informe o vencimento.']" />
               </div>
-              <strong>{{ amount > 0 ? formatCurrency(amount) : '—' }}</strong>
-            </div>
+              <div v-if="duplicate" class="duplicate" role="alert">
+                Já existe uma mensalidade de {{ formatCurrency(duplicate.valor) }} nesta competência.
+                <q-btn flat no-caps color="primary" label="Ver cobrança" @click="showDuplicate" />
+              </div>
+              <q-input v-model="newInvoice.valor" label="Valor da cobrança" prefix="R$" inputmode="decimal" placeholder="0,00"
+                outlined lazy-rules hide-bottom-space :rules="[() => amount > 0 || 'Use um valor positivo de até 8 dígitos e 2 casas decimais.']" />
+              <div class="preview" aria-live="polite">
+                <div>
+                  <span>Total a cobrar</span>
+                  <small v-if="!newInvoice.data_vencimento">Sem vencimento</small>
+                  <small v-else-if="newInvoice.data_vencimento < today" class="text-negative">Em atraso desde {{ formatDate(newInvoice.data_vencimento) }}</small>
+                  <small v-else>Vence em {{ formatDate(newInvoice.data_vencimento) }}</small>
+                </div>
+                <strong>{{ amount > 0 ? formatCurrency(amount) : '—' }}</strong>
+              </div>
+            </template>
             <p v-if="invoiceError" class="text-negative q-ma-none" role="alert">{{ invoiceError }}</p>
           </q-card-section>
           <q-card-actions align="right" class="q-pa-md">
             <q-btn flat no-caps label="Cancelar" :disable="savingInvoice" v-close-popup />
-            <q-btn unelevated no-caps color="primary" label="Criar cobrança" :disable="outsideContract || !!duplicate || !clientOptions.length" :loading="savingInvoice" type="submit" />
+            <q-btn unelevated no-caps color="primary" :label="split ? 'Criar 2 parcelas' : 'Criar cobrança'" :disable="outsideContract || !!duplicate || !clientOptions.length" :loading="savingInvoice" type="submit" />
           </q-card-actions>
         </q-form>
       </q-card>
@@ -162,6 +189,10 @@
 import { ref, computed, onMounted, inject, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
+import KrivusInstallments from 'src/components/krivus/KrivusInstallments.vue'
+import KrivusBillingCycle from 'src/components/krivus/KrivusBillingCycle.vue'
+import KrivusInvoiceActions from 'src/components/krivus/KrivusInvoiceActions.vue'
+import { formatDate, formatMonth, formatCurrency } from 'src/components/krivus/billing'
 import KrivusService from 'src/services/KrivusService'
 import { downloadPdf } from 'src/components/krivus/downloadPdf'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
@@ -171,6 +202,8 @@ import SbBadge from 'src/components/common/SbBadge.vue'
 
 const $q = useQuasar()
 
+const cycle = ref(null)
+const actions = ref(null)
 const invoices = ref([])
 const overview = ref(null)
 const { clients, loading: loadingClients, failed: clientsFailed, loadClients, loadAlerts } = inject('krivus-portfolio')
@@ -194,6 +227,7 @@ const invoiceError = ref('')
 const downloading = ref(null)
 const invoiceTypes = [
   { label: 'Implantação', value: 'setup' },
+  { label: 'Implantação em 2 parcelas', value: 'split' },
   { label: 'Mensalidade de gestão contínua', value: 'mensalidade' },
 ]
 const totals = computed(() => [
@@ -204,6 +238,8 @@ const totals = computed(() => [
 const clientListMessage = computed(() => loadingClients.value ? 'Carregando clientes…'
   : clientsFailed.value ? 'Não foi possível carregar os clientes.' : 'Cadastre um cliente na carteira para criar uma cobrança.')
 const hasFilters = computed(() => route.query.cliente || route.query.invoice || month.value || statusFilter.value)
+const split = computed(() => newInvoice.value.tipo === 'split')
+const installments = ref({})
 const amount = computed(() => readAmount(newInvoice.value.valor))
 
 const clientOptions = computed(() => clients.value.map((c) => ({ label: c.nome, value: c.slug })))
@@ -225,6 +261,17 @@ const filtered = computed(() => invoices.value.filter(invoice =>
 const filteredBalance = computed(() => filtered.value.reduce((sum, invoice) =>
   ['atrasado', 'pendente'].includes(invoice.status) ? sum + Math.round(Number(invoice.valor) * 100) : sum, 0) / 100)
 
+function refresh() {
+  return Promise.all([loadInvoices(), loadOverview(), loadAlerts()])
+}
+
+function showCreated(slug, period = null) {
+  setClient(slug)
+  month.value = period
+  statusFilter.value = null
+  return refresh()
+}
+
 function clearFilters() {
   month.value = null
   statusFilter.value = null
@@ -233,22 +280,6 @@ function clearFilters() {
 
 function setClient(slug) {
   router.replace({ query: { cliente: slug || undefined } })
-}
-
-function formatCurrency(v) {
-  if (!v && v !== 0) return '—'
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
-}
-function formatDate(d) {
-  if (!d) return '—'
-  const [y, m, day] = d.split('-')
-  return `${day}/${m}/${y}`
-}
-
-function formatMonth(d) {
-  if (!d) return '—'
-  const [y, m] = d.split('-')
-  return `${m}/${y}`
 }
 
 function statusVariant(s) {
@@ -296,7 +327,7 @@ async function registerPayment() {
     await KrivusService.markInvoicePaid(client_slug, id, paidOn.value)
     paymentDialog.value = false
     $q.notify({ type: 'positive', message: 'Pagamento registrado em ' + formatDate(paidOn.value) + '.' })
-    await Promise.all([loadInvoices(), loadOverview(), loadAlerts()])
+    await refresh()
   } catch (e) {
     paymentError.value = apiError(e, 'Não foi possível registrar o pagamento. Confira a data e tente novamente.')
   } finally {
@@ -380,6 +411,7 @@ function openNewInvoice() {
   const [current, , due] = datesFromToday()
   today.value = current.value
   invoiceError.value = ''
+  installments.value = { descricao: 'Implantação', valor: '', vencimento_assinatura: '', vencimento_entrega: '' }
   newInvoice.value = {
     client_slug: route.query.cliente || null,
     tipo: 'setup',
@@ -391,18 +423,20 @@ function openNewInvoice() {
 }
 
 async function saveInvoice() {
-  if (savingInvoice.value || outsideContract.value || duplicate.value || !amount.value) return
+  if (savingInvoice.value || outsideContract.value || duplicate.value || (!split.value && !amount.value)) return
   invoiceError.value = ''
   savingInvoice.value = true
   try {
     const { client_slug: slug, ...payload } = newInvoice.value
-    await KrivusService.createInvoice(slug, { ...payload, competencia: payload.competencia + '-01', valor: amount.value.toFixed(2) })
-    setClient(slug)
-    month.value = null
-    statusFilter.value = null
+    if (split.value) {
+      const { valor, ...fields } = installments.value
+      await KrivusService.createInstallments(slug, { ...fields, valor_total: readAmount(valor).toFixed(2) })
+    } else {
+      await KrivusService.createInvoice(slug, { ...payload, competencia: payload.competencia + '-01', valor: amount.value.toFixed(2) })
+    }
     newInvoiceDialog.value = false
-    $q.notify({ type: 'positive', message: 'Cobrança criada.' })
-    await Promise.all([loadInvoices(), loadOverview(), loadAlerts()])
+    $q.notify({ type: 'positive', message: split.value ? 'Duas parcelas criadas.' : 'Cobrança criada.' })
+    await showCreated(slug)
   } catch (e) {
     invoiceError.value = apiError(e, 'Não foi possível criar a cobrança. Confira os dados e tente novamente.')
   } finally {
@@ -433,16 +467,19 @@ onMounted(() => {
 .received .q-icon { color: #087968; }
 .subtotal { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--kr-muted); }
 .subtotal strong { color: var(--kr-ink); font-variant-numeric: tabular-nums; }
-.records article { display: grid; grid-template-columns: 1.4fr 1fr .8fr 154px; gap: 16px; align-items: center; padding: 18px 22px; overflow-wrap: anywhere; transition: background .18s; }
+.records article { display: grid; grid-template-columns: 1.4fr 1fr .8fr 200px; gap: 16px; align-items: center; padding: 18px 22px; overflow-wrap: anywhere; transition: background .18s; }
 .records article:hover, .records article:focus-within { background: #f5f7fa; }
 .records article + article { border-top: 1px solid var(--kr-line); }
 .records article a { color: var(--kr-wine); font-weight: 750; text-decoration: none; }
 .records article a:hover { text-decoration: underline; }
 .records article b { font-variant-numeric: tabular-nums; }
 small { display: block; margin-top: 5px; }
-.actions { justify-self: end; }
+.actions, .billing-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.billing-tools { gap: 10px; }
+@media (max-width: 670px) { .billing-tools, .billing-tools .q-btn { width: 100%; } }
 .records .q-btn { min-height: 44px; padding-inline: 8px; }
 .invoice-dialog { width: min(520px, 95vw); color: #10283a; }
+.invoice-dialog .q-card__actions { position: sticky; bottom: 0; background: white; z-index: 1; }
 .invoice-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; overflow-wrap: anywhere; }
 .contract-note, .duplicate { border-left: 3px solid #a41e55; padding: 3px 12px; font-size: 13px; }
 .duplicate { background: #fff2f7; border-radius: 0 8px 8px 0; padding-block: 10px; }
@@ -464,9 +501,10 @@ small { display: block; margin-top: 5px; }
   .dates { grid-template-columns: 1fr; }
   .records article { grid-template-columns: minmax(0,1fr) auto; }
   .records article > :first-child, .records .actions { grid-column: 1/-1; }
-  .records article > :nth-child(3) { text-align: right; }
+  .records article > :nth-child(3) { text-align: right; max-width: 126px; }
   .records .actions { justify-self: stretch; }
-  .actions .q-btn { width: 100%; background: #f3f7f8; }
+  .actions .q-btn.q-btn--round { flex: 0 0 46px; border-radius: 12px; }
+  .actions .q-btn { flex: auto; background: #f3f7f8; }
 }
 @media (prefers-reduced-motion: reduce) { .records article { transition: none; } }
 </style>

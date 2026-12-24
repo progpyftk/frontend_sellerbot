@@ -226,10 +226,10 @@ function clear() {
 }
 onBeforeUnmount(clear)
 
-function create(fase, milestone = null) {
+function create(fase, milestone = null, defaults = {}) {
   clear()
   originalId.value = null
-  form.value = { titulo: '', tipo: ['contrato', 'proposta'].includes(fase) ? fase : 'outro', fase, milestone, content: {} }
+  form.value = { titulo: defaults.titulo || '', tipo: defaults.tipo || (['contrato', 'proposta'].includes(fase) ? fase : 'outro'), fase, milestone, content: {} }
   kind.value = milestone ? 'text' : 'pdf'
   initial.value = JSON.stringify(form.value)
   editing.value = show.value = true
