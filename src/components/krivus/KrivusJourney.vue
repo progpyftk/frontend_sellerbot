@@ -30,6 +30,8 @@
       <KrivusOperation v-if="tab === 'operacao'" :client="client" :tasks="tasks" :interactions="interactions"
         :milestones="milestones" :documents="documents" @refresh="refresh" @complete="complete"
         @open-document="openDoc" @new-document="m => editor.create(m.fase || phase, m.id)" @wizard="startWizard" />
+      <KrivusTraining v-else-if="tab === 'treinamento'" :client="client" :documents="documents" @refresh="refresh"
+        @open-document="openById" @release="id => deliveries.open(documents.find(d => d.id === id))" />
       <template v-else>
         <div v-if="tab === 'documentos'" class="kr-filters">
           <q-select v-model="docPhase" :options="phaseFilters" label="Etapa" outlined dense emit-value map-options />
@@ -211,13 +213,14 @@ import KrivusDocumentDialog from './KrivusDocumentDialog.vue'
 import KrivusDeliveries from './KrivusDeliveries.vue'
 
 const KrivusOperation = defineAsyncComponent(() => import('./KrivusOperation.vue'))
+const KrivusTraining = defineAsyncComponent(() => import('./KrivusTraining.vue'))
 const { slug } = defineProps({ slug: { type: String, required: true } })
 const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
 const portfolio = inject('krivus-portfolio', null)
-const tabs = { jornada:'Jornada', documentos:'Documentos', historico:'Histórico', operacao:'Operação' }
-const tabIcons = { jornada:'route', documentos:'folder_open', historico:'history', operacao:'tune' }
+const tabs = { jornada:'Jornada', documentos:'Documentos', treinamento:'Treinamento', historico:'Histórico', operacao:'Operação' }
+const tabIcons = { jornada:'route', documentos:'folder_open', treinamento:'school', historico:'history', operacao:'tune' }
 const docPhase = ref('all')
 const phaseFilters = [{ value:'all',label:'Todas as etapas' }, ...phaseOptions, { value:'', label:'A classificar' }]
 const docFilter = ref('all')
@@ -337,6 +340,12 @@ function openDoc(doc) {
   const url = safeLink(doc.url_externa)
   if (url) window.open(url, '_blank', 'noopener,noreferrer')
   else editor.value.open(doc)
+}
+
+function openById(id) {
+  const doc = documents.value.find(d => d.id === id)
+  if (doc) openDoc(doc)
+  else $q.notify({ type:'warning', message:'Atualize a ficha para abrir este documento.' })
 }
 
 async function load() {
@@ -607,7 +616,7 @@ nav button i { font-size:18px; }
   .browse button { min-height:44px; width:44px; }
   .browse { margin:0 0 9px; }
   .next { padding:17px; }
-  nav { display:grid; grid-template-columns:auto auto auto auto; }
+  nav { display:grid; grid-template-columns:auto auto auto; }
   nav button { justify-content:center; }
 }
 @media(max-width:360px) {

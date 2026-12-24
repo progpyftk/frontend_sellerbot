@@ -31,7 +31,7 @@
         <article v-for="(t, index) in filtered" :key="t.id" class="kr-surface" :data-kind="t.tipo" :style="{ '--order': Math.min(index, 7) }">
           <div class="cover">
             <div class="letter" aria-hidden="true"><q-icon :name="docIcon(t.tipo)" size="24px" /></div>
-            <small>{{ tipoLabel(t.tipo) }}</small>
+            <small>{{ t.codigo ? t.codigo + ' · ' + trackLabel(t.trilha) : tipoLabel(t.tipo) }}</small>
             <h2>{{ t.nome }}</h2>
           </div>
           <div class="info">
@@ -48,6 +48,7 @@
           </div>
           <footer>
             <q-btn flat round icon="edit" title="Editar modelo" :aria-label="'Editar ' + t.nome" @click="openEditor(t)" />
+            <q-btn v-if="t.tipo === 'pop'" flat round icon="history" title="Versões" :aria-label="'Versões de ' + t.nome" @click="openVersions(t)" />
             <q-btn flat no-caps label="Ver texto" :aria-label="'Ver texto de ' + t.nome" @click="preview(t)" />
             <q-btn unelevated no-caps color="primary" label="Usar modelo" :aria-label="'Usar modelo ' + t.nome" @click="choose(t)" />
           </footer>
@@ -66,7 +67,10 @@
         <q-card-section class="editor-body">
           <TipTapEditor readonly :model-value="activeTemplate.content" />
         </q-card-section>
-        <q-card-actions class="editor-actions" align="right">
+        <q-card-actions v-if="activeTemplate.old" class="editor-actions" align="right">
+          <q-btn flat no-caps label="Voltar às versões" v-close-popup @click="openVersions(versioned)" />
+        </q-card-actions>
+        <q-card-actions v-else class="editor-actions" align="right">
           <q-btn flat no-caps label="Editar modelo" v-close-popup @click="openEditor(activeTemplate)" />
           <q-btn unelevated no-caps color="primary" label="Usar modelo" v-close-popup @click="choose(activeTemplate)" />
         </q-card-actions>
@@ -117,10 +121,16 @@
               lazy-rules hide-bottom-space :rules="[v => !!v?.trim() || 'Informe o nome do modelo.']" />
             <q-select v-model="activeTemplate.tipo" :options="documentTypes" emit-value map-options label="Finalidade" outlined dense />
           </div>
+          <div v-if="isProcedure" class="editor-fields">
+            <q-input v-model="activeTemplate.codigo" label="Código" hint="Ex.: OP-06" outlined dense maxlength="12" />
+            <q-select v-model="activeTemplate.trilha" :options="tracks" emit-value map-options label="Trilha" outlined dense />
+          </div>
           <p v-if="needsContract(activeTemplate.tipo)" class="requirement">
             Ao usar o modelo, você vai escolher o contrato de origem entre os documentos finalizados do cliente.
           </p>
           <TipTapEditor v-model="activeTemplate.content" template-fields :template-type="activeTemplate.tipo" :receipt="isReceipt" placeholder="Escreva o modelo. Use “Inserir campo” para personalizar o texto." />
+          <q-input v-if="needsNote" v-model="note" class="q-mt-md" outlined dense label="O que mudou nesta versão" maxlength="300"
+            hint="Salvar cria a próxima versão. As cópias dos clientes só mudam quando você atualizar cada um." />
           <p v-if="fieldError" class="text-negative" role="alert">{{ fieldError }}</p>
           <p v-if="!hasContent" class="kr-muted" role="status">Escreva o conteúdo para salvar o modelo.</p>
         </q-card-section>
@@ -134,6 +144,13 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <KrivusVersions ref="versions">
+      <template #default="{ row, latest, close }">
+        <q-btn flat dense no-caps color="primary" label="Ver texto" :aria-label="'Ver texto da versão ' + row.versao"
+          @click="close(); preview({ ...versioned, versao: row.versao, content: row.content, old: !latest })" />
+        <q-btn v-if="!latest" flat dense no-caps color="primary" label="Restaurar" :aria-label="'Restaurar versão ' + row.versao" @click="restore(row)" />
+      </template>
+    </KrivusVersions>
   </q-page>
 </template>
 
@@ -144,6 +161,7 @@ import KrivusService from 'src/services/KrivusService'
 import TipTapEditor, { confirmDiscard, documentText, receiptFields } from 'src/components/krivus/TipTapEditor.vue'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 import KrivusDocWizard from 'src/components/krivus/KrivusDocWizard.vue'
+import KrivusVersions from 'src/components/krivus/KrivusVersions.vue'
 import { VARIABLE_CATALOG, prettifyVariable, documentTypes, needsContract, normalizeSearch as normalize } from 'src/utils/krivusVariables'
 import { apiError, phaseOptions } from 'src/components/krivus/journey'
 
@@ -166,6 +184,15 @@ const saving = ref('')
 const error = ref('')
 const initial = ref('')
 const activeTemplate = ref({})
+const note = ref('')
+const versions = ref(null)
+const versioned = ref({})
+const tracks = [{ value: 'operacional', label: 'Operacional' }, { value: 'analistas', label: 'Analistas' }]
+const trackLabel = value => tracks.find(t => t.value === value)?.label || value
+const isProcedure = computed(() => activeTemplate.value.tipo === 'pop')
+// O texto original vem do que foi aberto: comparar evita criar versão quando só o nome muda.
+const needsNote = computed(() => isProcedure.value && !!activeTemplate.value.id && !!initial.value &&
+  JSON.stringify(activeTemplate.value.content) !== JSON.stringify(JSON.parse(initial.value).content))
 const editorTitle = computed(() => activeTemplate.value.id ? 'Editar modelo' : 'Novo modelo')
 const hasContent = computed(() => !!documentText(activeTemplate.value.content).trim())
 const isReceipt = computed(() => activeTemplate.value.tipo === 'recibo_pagamento')
@@ -193,10 +220,11 @@ function validateFields(node) {
   return ''
 }
 const fieldError = computed(() => validateFields(activeTemplate.value.content))
-const valid = computed(() => !fieldError.value && activeTemplate.value.nome?.trim() && activeTemplate.value.tipo && hasContent.value)
+const valid = computed(() => !fieldError.value &&
+  (!isProcedure.value || (activeTemplate.value.codigo?.trim() && activeTemplate.value.trilha)) && (!needsNote.value || note.value.trim()) && activeTemplate.value.nome?.trim() && activeTemplate.value.tipo && hasContent.value)
 const hasFilters = computed(() => !!(purpose.value || search.value))
 const filtered = computed(() => templates.value.filter(t =>
-  (!purpose.value || purpose.value === t.tipo) && normalize(t.nome + ' ' + tipoLabel(t.tipo)).includes(normalize(search.value))
+  (!purpose.value || purpose.value === t.tipo) && normalize([t.codigo, t.nome, tipoLabel(t.tipo)].join(' ')).includes(normalize(search.value))
 ))
 const matchingClients = computed(() => clients.value.filter(c => normalize(c.nome).includes(clientQuery.value)))
 
@@ -237,7 +265,7 @@ function tipoLabel(tipo) {
 function docIcon(tipo) {
   return {
     contrato: 'gavel', aditivo: 'post_add', rescisao: 'event_busy', proposta: 'handshake', relatorio: 'bar_chart', nf: 'receipt',
-    termo_entrega: 'task_alt', recibo_pagamento: 'payments', termo_adesao: 'handshake',
+    termo_entrega: 'task_alt', recibo_pagamento: 'payments', termo_adesao: 'handshake', pop: 'school',
   }[tipo] || 'description'
 }
 
@@ -260,7 +288,7 @@ async function load() {
 function openEditor(t) {
   activeTemplate.value = t ? JSON.parse(JSON.stringify(t)) : { nome: '', tipo: 'outro', content: {} }
   initial.value = JSON.stringify(activeTemplate.value)
-  error.value = ''
+  error.value = note.value = ''
   dialogOpen.value = true
 }
 
@@ -274,8 +302,12 @@ async function save() {
   saving.value = 'save'
   error.value = ''
   try {
-    const { id, nome, tipo, content } = activeTemplate.value
+    const { id, nome, tipo, content, codigo, trilha } = activeTemplate.value
     const data = { nome: nome.trim(), tipo, content }
+    if (isProcedure.value) Object.assign(data, { codigo: codigo.trim().toUpperCase(), trilha })
+    // Um modelo que deixa de ser procedimento perde o código e a trilha.
+    else if (codigo || trilha) Object.assign(data, { codigo: '', trilha: '' })
+    if (needsNote.value) data.alteracao = note.value.trim()
     if (id) await KrivusService.updateTemplate(id, data)
     else await KrivusService.createTemplate(data)
     dialogOpen.value = false
@@ -287,6 +319,29 @@ async function save() {
   } finally {
     saving.value = ''
   }
+}
+
+function openVersions(t) {
+  versioned.value = t
+  versions.value.open(t.codigo + ' · ' + t.nome, () => KrivusService.getTemplateVersions(t.id))
+}
+
+function restore(row) {
+  $q.dialog({
+    title: 'Restaurar a versão ' + row.versao + '?',
+    message: 'O texto dela vira uma versão nova da biblioteca. Nada é apagado, e as cópias dos clientes não mudam sozinhas.',
+    ok: { label: 'Restaurar', color: 'primary', noCaps: true },
+    cancel: { label: 'Cancelar', flat: true, noCaps: true },
+  }).onOk(async () => {
+    try {
+      const { data } = await KrivusService.restoreTemplateVersion(versioned.value.id, row.versao)
+      versioned.value = data
+      await Promise.all([versions.value.load(), load()])
+      $q.notify({ type: 'positive', message: 'Texto restaurado na versão ' + data.versao + '.' })
+    } catch (e) {
+      $q.notify({ type: 'negative', message: apiError(e, 'Não foi possível restaurar a versão.') })
+    }
+  })
 }
 
 function confirmDelete() {
@@ -322,6 +377,7 @@ onMounted(load)
 .templates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(305px, 100%), 1fr)); gap: 18px; }
 article { display: flex; flex-direction: column; --accent: #476277; --paper: #edf3f7; overflow: hidden; overflow-wrap: anywhere; }
 article:is([data-kind=proposta],[data-kind=termo_adesao]) { --accent: #a41e55; --paper: #f9eaf1; }
+article[data-kind=pop] { --accent: #265487; --paper: #e6eff9; }
 article:is([data-kind=termo_entrega],[data-kind=recibo_pagamento],[data-kind=relatorio]) { --accent: #087968; --paper: #e2f5ef; }
 .cover { position: relative; isolation: isolate; overflow: hidden; padding: 20px 84px 20px 20px; background: var(--paper); min-height: 130px; }
 .cover small, .chooser small { display: block; color: var(--accent,#a41e55); text-transform: uppercase; letter-spacing: .095em; font-size: 11px; font-weight: 800; }

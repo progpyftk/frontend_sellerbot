@@ -73,6 +73,9 @@ export default {
     return api.delete(`/api/krivus/clients/${clientSlug}/documents/${id}/`)
   },
 
+  getDocumentVersions(clientSlug, id) {
+    return api.get(`/api/krivus/clients/${clientSlug}/documents/${id}/versions/`)
+  },
   releaseDocument(clientSlug, doc, titulo) {
     return api.post(`/api/krivus/clients/${clientSlug}/documents/${doc.id}/release/`, {
       titulo, updated_at: doc.updated_at,
@@ -98,6 +101,12 @@ export default {
   deleteTemplate(id) {
     return api.delete(`/api/krivus/templates/${id}/`)
   },
+  getTemplateVersions(id) {
+    return api.get(`/api/krivus/templates/${id}/versions/`)
+  },
+  restoreTemplateVersion(id, version) {
+    return api.post(`/api/krivus/templates/${id}/versions/${version}/restore/`)
+  },
   instantiateTemplate(templateId, clientSlug, milestoneId = null, variables = null, fase = undefined, documentoOrigem = undefined) {
     return api.post(`/api/krivus/templates/${templateId}/instantiate/`, {
       client_slug: clientSlug,
@@ -112,6 +121,49 @@ export default {
   },
   documentPdfUrl(clientSlug, documentId) {
     return `/api/krivus/clients/${clientSlug}/documents/${documentId}/pdf/`
+  },
+
+  // Logo, procedimentos e certificação da equipe do cliente (KRV-27)
+  getLogo(slug) {
+    return api.get(`/api/krivus/clients/${slug}/logo/`, { responseType: 'blob' })
+  },
+  saveLogo(slug, file) {
+    const data = new FormData()
+    data.append('arquivo', file)
+    return api.put(`/api/krivus/clients/${slug}/logo/`, data)
+  },
+  deleteLogo(slug) {
+    return api.delete(`/api/krivus/clients/${slug}/logo/`)
+  },
+  getProcedures(slug) {
+    return api.get(`/api/krivus/clients/${slug}/procedures/`)
+  },
+  applyProcedures(slug, data) {
+    return api.post(`/api/krivus/clients/${slug}/procedures/`, data)
+  },
+  getTrainings(slug) {
+    return api.get(`/api/krivus/clients/${slug}/trainings/`)
+  },
+  createTrainings(slug, data) {
+    return api.post(`/api/krivus/clients/${slug}/trainings/`, data)
+  },
+  deleteTraining(slug, id) {
+    return api.delete(`/api/krivus/clients/${slug}/trainings/${id}/`)
+  },
+  cancelTraining(slug, id, motivo) {
+    return api.post(`/api/krivus/clients/${slug}/trainings/${id}/cancel/`, { motivo })
+  },
+  downloadTraining(slug, id) {
+    return api.get(`/api/krivus/clients/${slug}/trainings/${id}/pdf/`, { responseType: 'blob' })
+  },
+  saveTrainingEvidence(slug, id, file, signedOn) {
+    const data = new FormData()
+    data.append('arquivo', file)
+    data.append('assinado_em', signedOn)
+    return api.post(`/api/krivus/clients/${slug}/trainings/${id}/evidence/`, data)
+  },
+  getTrainingEvidence(slug, id) {
+    return api.get(`/api/krivus/clients/${slug}/trainings/${id}/evidence/`, { responseType: 'blob' })
   },
 
   // Invoices (Cobranças)

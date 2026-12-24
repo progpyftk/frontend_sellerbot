@@ -52,6 +52,8 @@
           <TipTapEditor v-model="form.content" placeholder="Escreva o documento…" />
           <p v-if="hint" class="warning" role="status">{{ hint }}</p>
         </template>
+        <q-input v-if="needsNote" v-model="form.alteracao" outlined dense label="O que mudou nesta versão" maxlength="300"
+          hint="Aparece no histórico do procedimento. Obrigatório para finalizar." />
         <p class="privacy"><q-icon name="lock_outline" size="17px" />
           <span>{{ privacy }} {{ kind === 'text' ? 'Depois de finalizar, crie uma revisão para alterar o texto.' : '' }}</span>
         </p>
@@ -61,6 +63,7 @@
         <div class="line">
           <strong>Versão {{ form.versao }} · {{ form.arquivado ? 'Histórico' : form.status === 'finalizado' ? 'Finalizado' : 'Rascunho' }}</strong>
           <q-space />
+          <q-btn flat no-caps icon="history" label="Versões" @click="versions.open(form.titulo, () => api.getDocumentVersions(client.slug, form.id))" />
           <q-btn v-if="pdf && (form.tipo !== 'recibo_pagamento' || form.status === 'finalizado')" flat no-caps icon="download" label="Baixar PDF" tag="a" :href="pdf" :download="form.titulo + '.pdf'" />
           <q-btn v-if="!form.arquivado" outline no-caps color="primary" :disable="!!saving"
             :label="canEdit ? 'Editar' : 'Nova revisão'" @click="edit" />
@@ -68,6 +71,7 @@
         <p v-if="form.documento_origem_titulo" class="notice">
           <q-icon name="link" size="18px" /> Contrato de origem · <strong>{{ form.documento_origem_titulo }}</strong>
         </p>
+        <p v-if="form.alteracao" class="notice">O que mudou nesta versão · <strong>{{ form.alteracao }}</strong></p>
         <p v-if="form.resumo">{{ form.resumo }}</p>
         <q-btn v-if="secureLink(form.url_externa)" outline no-caps label="Abrir original externo" :href="secureLink(form.url_externa)"
           target="_blank" rel="noopener noreferrer" icon-right="open_in_new" />
@@ -96,16 +100,23 @@
         <q-btn v-if="kind === 'text'" flat no-caps label="Salvar rascunho" :disable="!valid || !!saving"
           :loading="saving === 'rascunho'" @click="save('rascunho')" />
         <q-btn unelevated no-caps color="primary" :label="kind === 'text' ? 'Finalizar' : 'Salvar no acervo'"
-          :loading="saving === 'finalizado'" :disable="!valid || !!hint || !!saving || (dependent && !originId)" @click="save('finalizado')" />
+          :loading="saving === 'finalizado'" :disable="!valid || !!hint || !!saving || (needsNote && !form.alteracao?.trim()) || (dependent && !originId)" @click="save('finalizado')" />
       </q-card-actions>
     </q-card>
   </q-dialog>
+  <KrivusVersions ref="versions">
+    <template #default="{ row, close: closeVersions }">
+      <q-btn v-if="row.id !== form.id && documents.some(d => d.id === row.id)" flat dense no-caps color="primary" label="Abrir"
+        :aria-label="'Abrir versão ' + row.versao" @click="closeVersions(); open(documents.find(d => d.id === row.id))" />
+    </template>
+  </KrivusVersions>
 </template>
 
 <script setup>
 import { computed, ref, onBeforeUnmount } from 'vue'
 import { useQuasar } from 'quasar'
 import TipTapEditor, { confirmDiscard, documentText, reviewHint } from './TipTapEditor.vue'
+import KrivusVersions from './KrivusVersions.vue'
 import api from 'src/services/KrivusService'
 import { phaseName, phaseOptions, safeLink, apiError, canRelease } from './journey'
 import { contractOptions, documentTypes, needsContract } from 'src/utils/krivusVariables'
@@ -139,6 +150,9 @@ const privacy = computed(() => {
   if (kind.value === 'url') return 'Para entregar no portal, use uma cópia em PDF.'
   return 'O documento fica privado até você liberar a entrega no portal.'
 })
+// A partir da versão 2, todo procedimento registra o motivo da mudança.
+const needsNote = computed(() => form.value.tipo === 'pop' && (!!revision.value || (!!form.value.id && form.value.versao > 1)))
+const versions = ref(null)
 const originalId = ref(null)
 const origins = computed(() => contractOptions(props.documents, originalId.value))
 const originId = computed(() => {
@@ -240,6 +254,7 @@ function edit() {
   if (!canEdit.value) {
     revision.value = form.value.id
     form.value.id = undefined
+    form.value.alteracao = ''
     if (documentText(form.value.content)) kind.value = 'text'
   }
   initial.value = JSON.stringify(form.value)
@@ -291,12 +306,13 @@ function classify(change) {
 }
 
 function save(status) {
-  if (!valid.value || (status === 'finalizado' && (hint.value || (dependent.value && !originId.value)))) return
+  if (!valid.value || (status === 'finalizado' && (hint.value || (needsNote.value && !form.value.alteracao?.trim()) || (dependent.value && !originId.value)))) return
   const { id, titulo, tipo, fase, milestone, content, url_externa } = form.value
   const body = { titulo: titulo.trim(), tipo, fase, status }
   if (dependent.value && originId.value) body.documento_origem = originId.value
   else if (!dependent.value && id && originalId.value) body.documento_origem = null
   if (milestone) body.milestone = milestone
+  if (needsNote.value) body.alteracao = (form.value.alteracao || '').trim()
   if (revision.value) body.revisao_de = revision.value
   if (kind.value === 'text') body.content = content
   if (kind.value === 'url') body.url_externa = secureLink(url_externa)

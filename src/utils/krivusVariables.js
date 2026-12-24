@@ -17,6 +17,7 @@ export const VARIABLE_CATALOG = {
   contrato_origem: { auto: true, label: 'Título do contrato de origem' },
   numero_aditivo: { auto: true, label: 'Número do aditivo' },
   data_hoje: { auto: true, label: 'Data de hoje' },
+  logo_cliente: { auto: true, label: 'Logo do cliente' },
   gmv_30d: { auto: true, label: 'GMV (30d)' },
   orders_30d: { auto: true, label: 'Pedidos (30d)' },
   roas: { auto: true, label: 'ROAS' },
@@ -60,6 +61,14 @@ export const VARIABLE_CATALOG = {
   forma_pagamento: { label: 'Forma de pagamento', group: 'documento', hint: 'Ex: PIX à vista / 2x no PIX' },
   descricao_servico: { label: 'Descrição do serviço', type: 'textarea', group: 'documento' },
   resumo_diagnostico: { label: 'Resumo do diagnóstico', type: 'textarea', group: 'documento' },
+
+  // Procedimentos (POP): entram no meio de frases, por isso são textos livres
+  sistema_gestao: { label: 'Sistema de gestão', hint: 'Ex.: Tiny' },
+  responsavel_operacao: { label: 'Responsável pela operação', hint: 'Nome ou cargo' },
+  responsavel_contas: { label: 'Responsável pelas contas', hint: 'Nome ou cargo' },
+  horario_corte: { label: 'Horário de corte', hint: 'Ex.: 13h' },
+  margem_minima: { label: 'Margem mínima', hint: 'Ex.: 15%' },
+  limite_tacos: { label: 'Limite de TACOS', hint: 'Ex.: 6%' },
 }
 
 /** Etapa do pipeline -> tipo de template gerado ao entrar nela. */
@@ -116,6 +125,7 @@ export const documentTypes = [
   { label: 'Recibo de pagamento', value: 'recibo_pagamento' },
   { label: 'Relatório', value: 'relatorio' },
   { label: 'Faturamento e nota fiscal', value: 'nf' },
+  { label: 'Procedimento (POP)', value: 'pop' },
   { label: 'Outro', value: 'outro' },
 ]
 
