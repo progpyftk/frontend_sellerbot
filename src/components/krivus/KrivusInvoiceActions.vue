@@ -151,7 +151,7 @@ async function save() {
     }
     visible.value = false
     emit('saved')
-    $q.notify({ type: 'positive', message: cancel.value ? 'Cobrança cancelada.' : 'Nota fiscal registrada.' })
+    $q.notify({ type: 'positive', timeout: 1800, message: cancel.value ? 'Cobrança cancelada.' : 'Nota fiscal registrada.' })
   } catch (err) {
     error.value = apiError(err, 'Não foi possível salvar. Confira os dados e tente novamente.')
   } finally {

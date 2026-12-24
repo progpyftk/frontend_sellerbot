@@ -5,8 +5,12 @@
         <router-link v-if="!detail" :to="{ name: 'krivus-payments', params: { slug: invoice.client_slug } }">
           {{ invoice.client_nome }}
         </router-link>
-        <b v-else>{{ invoice.tipo === 'setup' ? 'Implantação' : 'Mensalidade' }} · {{ formatMonth(invoice.competencia) }}</b>
-        <small v-if="!detail">{{ invoice.tipo === 'setup' ? 'Implantação' : 'Mensalidade' }} · {{ formatMonth(invoice.competencia) }}</small>
+        <button class="inspect" :class="{ primary: detail }" type="button"
+          :aria-label="'Detalhes da fatura de ' + invoice.client_nome + ' · ' + formatMonth(invoice.competencia) + ' · ' + formatCurrency(invoice.valor)"
+          @click="panel.show(invoice)">
+          {{ invoice.tipo === 'setup' ? 'Implantação' : 'Mensalidade' }} · {{ formatMonth(invoice.competencia) }}
+          <q-icon name="chevron_right" size="17px" />
+        </button>
         <small v-if="invoice.descricao">{{ invoice.descricao }}</small>
         <small v-if="invoice.nf_numero">Nota nº {{ invoice.nf_numero }}<template v-if="invoice.nf_emitida_em"> · {{ formatDate(invoice.nf_emitida_em) }}</template></small>
       </div>
@@ -42,12 +46,17 @@
       </div>
     </article>
   </section>
+  <KrivusInvoiceDetail ref="panel" :invoices="invoices" :status-options="statusOptions" :downloading="downloading"
+    @pay="$emit('pay', $event)" @receipt="$emit('receipt', $event)" @action="(row, action) => $emit('action', row, action)" />
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import KrivusInvoiceDetail from './KrivusInvoiceDetail.vue'
 import SbBadge from 'src/components/common/SbBadge.vue'
 import { formatDate, formatMonth, formatCurrency } from './billing'
 
+const panel = ref(null)
 defineProps({ invoices: Array, detail: Boolean, paying: Boolean, downloading: Number, statusOptions: Array })
 defineEmits(['pay','receipt','action'])
 
@@ -57,7 +66,12 @@ function statusVariant(s) {
 </script>
 
 <style scoped>
-.records article { display: grid; grid-template-columns: 1.4fr 1fr .8fr 200px; gap: 16px; align-items: center; padding: 18px 22px; overflow-wrap: anywhere; transition: background .18s; }
+.inspect { display: block; border: 0; padding: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 650; text-align: left; color: var(--kr-muted); cursor: pointer; }
+.inspect.primary { color: var(--kr-wine); font-size: 14px; font-weight: 750; }
+.inspect::after { position: absolute; content: ''; inset: 0; }
+.inspect:hover, .inspect:focus-visible { color: var(--kr-wine); text-decoration: underline; }
+.records article a, .actions { position: relative; z-index: 1; }
+.records article { position: relative; display: grid; grid-template-columns: 1.4fr 1fr .8fr 200px; gap: 16px; align-items: center; padding: 18px 22px; overflow-wrap: anywhere; transition: background .18s; }
 .records article:hover, .records article:focus-within { background: #f5f7fa; }
 .records article + article { border-top: 1px solid var(--kr-line); }
 .records article a { color: var(--kr-wine); font-weight: 750; text-decoration: none; }

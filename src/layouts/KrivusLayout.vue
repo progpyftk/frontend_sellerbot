@@ -137,6 +137,24 @@ async function loadAlerts() {
   }
 }
 
+// O estado da lista dura somente enquanto a equipe navega na área Krivus.
+const payments = {
+  search: ref(''), filter: ref('all'), month: ref(null), status: ref(null), term: ref(''),
+  from: ref({ name: 'krivus-billing' }),
+}
+provide('krivus-payment-list', payments)
+watch(() => route.fullPath, () => {
+  if (route.name === 'krivus-billing') {
+    payments.from.value = { name: 'krivus-billing', query: { ...route.query } }
+    if (route.query.invoice) {
+      payments.month.value = payments.status.value = null
+      payments.term.value = ''
+    }
+  } else if (route.name !== 'krivus-payments') {
+    payments.from.value = { name: 'krivus-billing' }
+  }
+}, { immediate: true })
+
 provide('krivus-portfolio', { clients, alerts, loading, loadingAlerts, failed, loadClients, loadAlerts })
 watch(() => route.fullPath, () => {
   if (['krivus-overview', 'krivus-pipeline'].includes(route.name)) portfolioRoute.value = route.fullPath

@@ -49,13 +49,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, inject } from 'vue'
 import { normalizeSearch } from 'src/utils/krivusVariables'
 import { balance, formatCurrency, formatDate } from './billing'
 
 const props = defineProps({ clients: Array, invoices: Array })
-const search = ref('')
-const filter = ref('all')
+const { search, filter } = inject('krivus-payment-list')
 const filters = [
   { label: 'Todos', value: 'all' },
   { label: 'Em atraso', value: 'overdue' },

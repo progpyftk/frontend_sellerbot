@@ -2,7 +2,7 @@
   <q-page>
     <div class="kr-wrap">
       <div v-if="slug" class="back">
-        <router-link :to="{name:'krivus-billing'}"><q-icon name="arrow_back" /> Pagamentos</router-link>
+        <router-link :to="backTo"><q-icon name="arrow_back" /> {{ backTo.query?.visao === 'faturas' || backTo.query?.cliente ? 'Faturas' : 'Pagamentos' }}</router-link>
         <router-link v-if="account" :to="{ name:'krivus-client', params:{slug} }">Ver jornada <q-icon name="north_east" /></router-link>
       </div>
       <div v-if="clientsFailed" role="alert" class="q-mb-md">Clientes indisponíveis.
@@ -13,7 +13,7 @@
       <template v-if="!slug || (account && !clientsFailed && !loadingClients)">
         <div class="kr-heading">
           <div v-if="account" class="identity">
-            <div class="initials" aria-hidden="true">{{ account.nome.slice(0,2).toUpperCase() }}</div>
+            <KrivusPaymentLogo :client="account" />
             <div>
               <h1>{{ account.nome }}</h1>
               <p>Extrato de pagamentos<span v-if="Number(account.mensalidade) && invoices.length"> {{ formatCurrency(account.mensalidade) }}/mês · Dia {{ account.dia_vencimento }}</span></p>
@@ -61,6 +61,10 @@
               :loading="loadingClients" label="Cliente" clearable @update:model-value="setClient">
               <template #no-option><q-item><q-item-section>{{ clientListMessage }}</q-item-section></q-item></template>
             </q-select>
+            <q-input v-model="term" type="search" dense outlined clearable label="Buscar no histórico" maxlength="120">
+              <template #prepend><q-icon name="search" size="18px" /></template>
+              <q-tooltip>Busque por descrição, número da nota, valor ou vencimento.</q-tooltip>
+            </q-input>
             <q-select v-model="statusFilter" :options="statusOptions" dense outlined emit-value map-options clearable label="Situação" />
             <q-input v-model="month" dense outlined clearable type="month" label="Competência" stack-label />
             <q-btn v-if="route.query.invoice" outline no-caps color="primary" label="Ver outras faturas" @click="setClient(route.query.cliente)" />
@@ -70,7 +74,7 @@
             <div><b>Nenhum lançamento para {{ account.nome }}</b><small>As cobranças, os pagamentos e os recibos deste cliente ficarão aqui.</small></div>
           </div>
           <SbEmptyState v-else-if="!filtered.length" class="kr-surface" title="Nenhuma cobrança encontrada"
-            :message="hasFilters ? 'Confira o cliente, a competência e a situação.' : slug ? 'Ainda não há faturas para este cliente.' : 'Não há faturas registradas na carteira.'">
+            :message="hasFilters ? 'Confira a busca, a competência e a situação.' : slug ? 'Ainda não há faturas para este cliente.' : 'Não há faturas registradas na carteira.'">
             <template #action>
               <q-btn v-if="hasFilters" flat no-caps color="primary" label="Ver todas as faturas" @click="clearFilters" />
               <q-btn v-else flat no-caps color="primary" label="Cadastrar primeira cobrança" @click="openNewInvoice" />
@@ -190,6 +194,8 @@ import { downloadPdf } from 'src/components/krivus/downloadPdf'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 import { apiError, datesFromToday, readAmount } from 'src/components/krivus/journey'
 import KrivusInvoiceList from 'src/components/krivus/KrivusInvoiceList.vue'
+import { normalizeSearch } from 'src/utils/krivusVariables'
+import KrivusPaymentLogo from 'src/components/krivus/KrivusPaymentLogo.vue'
 import KrivusPaymentList from 'src/components/krivus/KrivusPaymentList.vue'
 import KrivusPaymentSummary from 'src/components/krivus/KrivusPaymentSummary.vue'
 
@@ -209,7 +215,11 @@ const account = computed(() => slug && clients.value.find(c => c.slug === slug))
 const history = ref(null)
 const byClient = computed(() => !slug && !route.query.cliente && !route.query.invoice && route.query.visao !== 'faturas')
 
-const month = ref(null)
+const list = inject('krivus-payment-list')
+const backTo = list.from
+const month = slug ? ref(null) : list.month
+const term = slug ? ref('') : list.term
+const needle = computed(() => normalizeSearch(term.value).replace(/^r\$\s*/, ''))
 const failed = ref(false)
 const paying = ref(false)
 const paymentDialog = ref(false)
@@ -219,7 +229,7 @@ const paidOn = ref('')
 const today = ref('')
 const loadingInvoices = ref(true)
 const loadingOverview = ref(true)
-const statusFilter = ref(null)
+const statusFilter = slug ? ref(null) : list.status
 const newInvoiceDialog = ref(false)
 const savingInvoice = ref(false)
 const newInvoice = ref({})
@@ -237,7 +247,7 @@ const totals = computed(() => [
 ])
 const clientListMessage = computed(() => loadingClients.value ? 'Carregando clientes…'
   : clientsFailed.value ? 'Não foi possível carregar os clientes.' : 'Cadastre um cliente na carteira para criar uma cobrança.')
-const hasFilters = computed(() => (!slug && route.query.cliente) || route.query.invoice || month.value || statusFilter.value)
+const hasFilters = computed(() => (!slug && route.query.cliente) || route.query.invoice || month.value || statusFilter.value || needle.value)
 const split = computed(() => newInvoice.value.tipo === 'split')
 const installments = ref({})
 const amount = computed(() => readAmount(newInvoice.value.valor))
@@ -256,6 +266,12 @@ const filtered = computed(() => invoices.value.filter(invoice =>
     && (!route.query.invoice || String(invoice.id) === route.query.invoice)
     && (!month.value || invoice.competencia?.startsWith(month.value))
     && (!statusFilter.value || statusFilter.value === invoice.status)
+    && (!needle.value || normalizeSearch([
+      invoice.client_nome, invoice.tipo === 'setup' ? 'Implantação' : 'Mensalidade', invoice.descricao,
+      invoice.nf_numero, invoice.motivo_cancelamento, formatDate(invoice.data_vencimento),
+      formatDate(invoice.data_pagamento), formatMonth(invoice.competencia),
+      formatCurrency(invoice.valor).replace(/\s/g, ' '), invoice.valor, String(invoice.valor).replace('.', ','),
+    ].join(' ')).includes(needle.value))
 ))
 
 const filteredBalance = computed(() => balance(filtered.value))
@@ -266,12 +282,14 @@ function refresh() {
 
 function showCreated(slug, period = null) {
   setClient(slug)
+  term.value = ''
   month.value = period
   statusFilter.value = null
   return refresh()
 }
 
 function clearFilters() {
+  term.value = ''
   month.value = null
   statusFilter.value = null
   setClient(null)
@@ -283,6 +301,7 @@ function setClient(selected) {
 }
 
 async function selectHistory({ period = null, status = null, id }) {
+  term.value = ''
   month.value = period
   statusFilter.value = status
   await router.replace({ name: 'krivus-payments', params: { slug }, query: { invoice: id } })
@@ -334,7 +353,7 @@ async function registerPayment() {
   try {
     await KrivusService.markInvoicePaid(client_slug, id, paidOn.value)
     paymentDialog.value = false
-    $q.notify({ type: 'positive', message: 'Pagamento registrado em ' + formatDate(paidOn.value) + '.' })
+    $q.notify({ type: 'positive', timeout: 1800, message: 'Pagamento registrado em ' + formatDate(paidOn.value) + '.' })
     await refresh()
   } catch (e) {
     paymentError.value = apiError(e, 'Não foi possível registrar o pagamento. Confira a data e tente novamente.')
@@ -377,6 +396,7 @@ const duplicate = computed(() => {
 function showDuplicate() {
   const { client_slug, id } = duplicate.value
   newInvoiceDialog.value = false
+  term.value = ''
   month.value = null
   statusFilter.value = null
   if (slug) selectHistory({ id })
@@ -469,7 +489,6 @@ onMounted(() => {
 .back .q-icon, .views .q-icon { font-size: 19px; }
 .identity { gap: 16px; overflow-wrap: anywhere; }
 @media(min-width:671px) { .identity p span::before { content: ' ·'; } }
-.initials { background: #d5f3ec; color: #096a5c; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 19px; font-size: 22px; font-weight: 800; flex: none; }
 .views { margin: 22px 0; border-bottom: 1px solid var(--kr-line); gap: 24px; }
 .views a { border-bottom: 3px solid transparent; padding: 9px 4px; margin-bottom: -1px; }
 .views a:hover, .views a.active { color: var(--kr-wine); border-color: currentColor; }
@@ -477,8 +496,6 @@ onMounted(() => {
 @media (max-width: 670px) {
   .identity { gap: 10px; }
   .identity p span { display: block; font-size: 13px; }
-
-  .initials { width: 46px; height: 46px; border-radius: 14px; font-size: 17px; }
 }
 
 .kr-wrap h2 { font-size: 19px; margin: 26px 0 14px; font-weight: 750; line-height: 1.3; }
