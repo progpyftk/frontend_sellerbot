@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="visible" :persistent="saving" :maximized="$q.screen.lt.sm" :aria-label="titles[mode]">
+  <q-dialog v-model="visible" persistent :maximized="$q.screen.lt.sm" :aria-label="titles[mode]">
     <q-card class="kr-dialog certificate">
       <q-form @submit="save">
         <header>
