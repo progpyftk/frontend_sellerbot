@@ -7,7 +7,7 @@
             <h2 id="new-client-title" class="text-h6 q-ma-none">Novo cliente</h2>
             <q-btn flat round dense icon="close" aria-label="Fechar cadastro" v-close-popup :disable="saving" />
           </div>
-          <p>Só o nome da empresa é obrigatório. O cliente entra em Prospecção, na fase de Apresentação.</p>
+          <p>Só o nome da empresa é obrigatório. O cliente entra em Prospecção, e a ficha abre no Cadastro para você completar logo, contrato e faturamento.</p>
         </q-card-section>
         <q-card-section class="fields">
           <q-input v-model="form.nome" label="Nome da empresa" maxlength="120" outlined autofocus

@@ -1,6 +1,7 @@
 <template>
   <div class="training">
-    <KrivusClientLogo :client="client" @refresh="$emit('refresh')" />
+    <p v-if="!client.logo_atualizado_em" class="kr-surface hint" role="status">Os documentos sairão sem o logo de {{ client.nome }}.
+      <router-link :to="{ query: { ...$route.query, aba: 'cadastro' } }">Enviar logo no Cadastro</router-link></p>
     <KrivusProcedures :client="client" :documents="documents" :rows="procedures" :loading="loading" :failed="failed.procedures"
       @reload="load" @refresh="$emit('refresh')" @open-document="id => $emit('open-document', id)" @release="id => $emit('release', id)" />
     <KrivusCertificates :client="client" :options="options" :items="trainings" :loading="loading" :failed="failed.trainings" @reload="load" />
@@ -10,7 +11,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import api from 'src/services/KrivusService'
-import KrivusClientLogo from './KrivusClientLogo.vue'
 import KrivusProcedures from './KrivusProcedures.vue'
 import KrivusCertificates from './KrivusCertificates.vue'
 
@@ -53,4 +53,6 @@ watch(() => props.documents, load, { immediate: true })
 
 <style scoped>
 .training { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.hint { margin: 0; padding: 12px 20px; }
+.hint a { color: var(--kr-wine); font-weight: 700; }
 </style>

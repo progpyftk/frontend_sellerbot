@@ -173,19 +173,7 @@
                 <q-icon v-if="editForm.cor_hex === cor" name="check" size="17px" />
               </button>
             </div>
-            <strong>Contato e dados fiscais</strong>
-            <div class="form-line">
-              <q-input v-model="editForm.contato_nome" label="Nome do contato" maxlength="120" autocomplete="name" outlined />
-              <q-input v-model="editForm.contato_telefone" label="Telefone com DDD" type="tel" maxlength="20" autocomplete="tel" outlined />
-            </div>
-            <q-input v-model="editForm.contato_email" label="E-mail" type="email" maxlength="254" autocomplete="email" outlined
-              lazy-rules hide-bottom-space :rules="[v => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) || 'Use um endereço como nome@empresa.com.']" />
-            <div class="form-line">
-              <q-input v-model="editForm.razao_social" label="Razão social" maxlength="200" outlined />
-              <q-input v-model="editForm.cnpj" label="CNPJ" maxlength="18" outlined placeholder="00.000.000/0000-00" />
-            </div>
-            <q-input v-model="editForm.endereco" label="Endereço" maxlength="300" outlined />
-            <div class="op-sub">Início, mensalidade e vencimento ficam na aba Contrato.</div>
+            <div class="op-sub">Dados da empresa, contatos e logo ficam em Cadastro. Início, mensalidade e vencimento, em Contrato.</div>
             <strong>Contas vinculadas</strong>
             <div v-if="loadingAccounts" role="status">Carregando contas…</div>
             <div v-else-if="accountsError" role="alert">Não foi possível listar as contas dos canais.
@@ -511,12 +499,6 @@ function openEditClient() {
     aguardando_cliente: client.value.aguardando_cliente,
     status: client.value.status,
     cor_hex: client.value.cor_hex,
-    cnpj: client.value.cnpj || '',
-    razao_social: client.value.razao_social || '',
-    endereco: client.value.endereco || '',
-    contato_nome: client.value.contato_nome || '',
-    contato_email: client.value.contato_email || '',
-    contato_telefone: client.value.contato_telefone || '',
     ml_accounts: client.value.ml_accounts?.slice() ?? (client.value.ml_accounts_detail || []).map((a) => a.id),
     shopee_accounts: client.value.shopee_accounts?.slice() ?? (client.value.shopee_accounts_detail || []).map((a) => a.id),
   }

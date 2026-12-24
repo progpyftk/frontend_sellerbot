@@ -21,8 +21,9 @@
             <small v-else>Vence no dia {{ client.dia_vencimento }} do mês seguinte</small></div>
           <div><dt>Vigência</dt><dd>{{ displayDate(contract.vigencia.inicio) }}</dd>
             <small>{{ contract.vigencia.fim ? 'Até ' + displayDate(contract.vigencia.fim) : contract.vigencia.inicio ? 'Prazo indeterminado' : 'Informe o início do contrato' }}</small></div>
-          <div><dt>Próximo reajuste</dt><dd>{{ monthLabel(contract.proximo_reajuste) }}</dd>
-            <button v-if="contract.proximo_reajuste" class="link" @click="dialog.open('adjust')">Registrar reajuste</button>
+          <div><dt>Próximo reajuste</dt><dd>{{ endsFirst ? 'Não há' : monthLabel(contract.proximo_reajuste) }}</dd>
+            <small v-if="endsFirst">O contrato termina antes</small>
+            <button v-else-if="contract.proximo_reajuste" class="link" @click="dialog.open('adjust')">Registrar reajuste</button>
             <small v-else>Depende do início e da mensalidade</small></div>
           <div><dt>Aviso prévio</dt><dd>{{ contract.aviso_previo.dias }} dias</dd>
             <small>Avisando hoje, vai até {{ displayDate(contract.aviso_previo.ultimo_dia_se_avisar_hoje) }}</small></div>
@@ -88,6 +89,7 @@ const dialog = ref(null)
 let request = 0
 
 const changes = computed(() => [...contract.value.historico].sort((a, b) => b.vigente_desde.localeCompare(a.vigente_desde)))
+const endsFirst = computed(() => !!contract.value.vigencia.fim && contract.value.proximo_reajuste > contract.value.vigencia.fim)
 const needsStage = computed(() => ['lead', 'proposta_enviada', 'em_assinatura'].includes(props.client.current_stage) &&
   contract.value.documentos.some(d => ['contrato', 'termo_adesao'].includes(d.tipo) && d.assinado_em))
 
@@ -167,6 +169,7 @@ article .q-btn { justify-self: end; }
   header, article, dl > div { padding-inline: 14px; }
   article { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   article .q-btn { grid-column: 1 / -1; justify-self: start; }
+  .pad { padding-inline: 14px; }
   dd { font-size: 18px; }
 }
 </style>

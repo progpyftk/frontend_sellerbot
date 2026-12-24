@@ -36,6 +36,9 @@ export const VARIABLE_CATALOG = {
   razao_social_contratante: { label: 'Razão social do cliente', group: 'cliente', clientField: 'razao_social' },
   cnpj_contratante: { label: 'CNPJ do cliente', group: 'cliente', clientField: 'cnpj', hint: '00.000.000/0000-00' },
   endereco_contratante: { label: 'Endereço do cliente', group: 'cliente', clientField: 'endereco' },
+  representante_contratante: { label: 'Representante legal do cliente', group: 'cliente', clientField: 'representante_nome' },
+  cargo_representante_contratante: { label: 'Cargo do representante', group: 'cliente', clientField: 'representante_cargo' },
+  cpf_representante_contratante: { label: 'CPF do representante', group: 'cliente', clientField: 'representante_cpf', hint: '000.000.000-00' },
 
   // Dados específicos do documento — digitados a cada geração
   mensalidade: { label: 'Mensalidade atual', type: 'currency' },

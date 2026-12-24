@@ -367,7 +367,7 @@ async function move() {
 
 function created(client) {
   loadClients()
-  router.push({ name: 'krivus-client', params: { slug: client.slug } })
+  router.push({ name: 'krivus-client', params: { slug: client.slug }, query: { aba: 'cadastro' } })
 }
 
 let wizardRequest = 0

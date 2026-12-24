@@ -178,7 +178,7 @@ const saved = ref('')
 const steps = { pick: 'Modelo', form: 'Dados', review: 'Revisão' }
 const stepIndex = computed(() => Object.keys(steps).indexOf(step.value))
 const headerTitle = computed(() => ({ pick: 'Escolha um modelo', form: 'Prepare o documento', review: 'Revise o rascunho' }[step.value]))
-const limits = { razao_social: 200, cnpj: 18, endereco: 300 }
+const limits = { razao_social: 200, cnpj: 18, endereco: 300, representante_nome: 120, representante_cargo: 80, representante_cpf: 14 }
 const fields = computed(() => buildWizardFields(template.value?.variables))
 const groups = computed(() => [
   { label: 'Dados deste documento', hint: 'Estes dados valem só para o texto. O cadastro e as cobranças permanecem iguais.', items: fields.value.docFields },

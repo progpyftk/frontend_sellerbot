@@ -105,7 +105,7 @@ describe('termos', () => {
     const doc = { tipo: 'pop', status: 'finalizado', arquivado: false, titulo: 'A' }
     const wrapper = mount(KrivusTraining, { props: { client, documents: [
       { ...doc, id: 1 }, { ...doc, id: 2, arquivado: true }, { ...doc, id: 3, status: 'rascunho' }, { ...doc, id: 4, tipo: 'contrato' },
-    ] }, global: { ...global, stubs: { ...stubs, KrivusCertificates: true, KrivusProcedures: true, KrivusClientLogo: true } } })
+    ] }, global: { ...global, mocks: { $route: { query: {} } }, stubs: { ...stubs, KrivusCertificates: true, KrivusProcedures: true, 'router-link': true } } })
     await flushPromises()
     expect(wrapper.findComponent({ name: 'KrivusCertificates' }).props('options').map(d => d.id)).toEqual([1])
   })
