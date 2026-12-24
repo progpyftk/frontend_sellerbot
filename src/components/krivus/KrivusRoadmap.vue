@@ -19,8 +19,8 @@
       <span class="point" aria-hidden="true"></span>
       <span class="stat">
         <template v-if="client">
-          <span v-if="client.fase === step.value" class="here">Etapa atual</span>
-          <span v-else>{{ count(step) }} {{ count(step) === 1 ? 'documento' : 'documentos' }}</span>
+          <span v-if="client.fase === step.value" class="here">Atual ·</span>
+          <span>{{ count(step) }} {{ count(step) === 1 ? 'documento' : 'documentos' }}</span>
         </template>
         <template v-else>
           <b :key="count(step)">{{ count(step) }}</b> {{ count(step) === 1 ? 'cliente' : 'clientes' }}
@@ -86,6 +86,7 @@ button {
 .portfolio .name { font-size:clamp(13px,1.08vw,16px); }
 .portfolio button { height:144px; }
 .compact button { height:126px; }
+.compact .stat { gap:4px; justify-content:center; flex-wrap:wrap; }
 button:focus-visible { outline-offset:-4px!important; }
 button + button::before { content:''; position:absolute; left:0; top:16%; bottom:16%; width:1px; background:linear-gradient(#ffffff21,transparent,#ffffff21); }
 button::after { content:''; position:absolute; inset:auto 20% 0; height:3px; border-radius:4px; background:var(--accent); transform:scaleX(0); transition:transform .3s; }

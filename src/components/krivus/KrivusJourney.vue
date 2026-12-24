@@ -11,6 +11,7 @@
           <div class="line">
             <h1>{{ client.nome }}</h1>
             <span class="tag" :class="client.situacao">{{ client.situacao_label }}</span>
+            <span v-if="phaseName(client.fase) !== client.situacao_label" class="phase-tag" :title="'Etapa atual de ' + client.nome"><q-icon name="flag" /> {{ phaseName(client.fase) }}</span>
             <span v-if="client.status === 'pausado'">Pausado</span>
           </div>
           <p>{{ client.projeto || 'Projeto a definir' }}<span v-if="client.aguardando_cliente"> · Aguardando cliente</span></p>
@@ -24,7 +25,21 @@
       </header>
 
       <nav aria-label="Seções da ficha">
-        <button v-for="(label,key) in tabs" :key="key" :aria-pressed="tab === key" @click="navigate(key)"><q-icon :name="tabIcons[key]" />{{ label }}</button>
+        <button v-for="(label,key) in visibleTabs" :key="key" :aria-pressed="tab === key"
+          @click="key === 'documentos' ? openFolder('all') : navigate(key)">
+          <q-icon :name="tabIcons[key]" />{{ label }}
+        </button>
+        <button v-if="compact" :aria-pressed="!visibleTabs[tab]" aria-haspopup="true" aria-label="Mais seções da ficha">
+          {{ visibleTabs[tab] ? 'Mais' : tabs[tab] }} <q-icon class="arrow" name="expand_more" />
+          <q-menu auto-close anchor="bottom right" self="top right">
+            <q-list>
+              <q-item v-for="key in otherTabs" :key="key" clickable :active="tab === key" @click="navigate(key)">
+                <q-item-section avatar><q-icon :name="tabIcons[key]" /></q-item-section>
+                <q-item-section>{{ tabs[key] }}</q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </button>
       </nav>
 
       <KrivusOperation v-if="tab === 'operacao'" :client="client" :tasks="tasks" :interactions="interactions"
@@ -35,20 +50,34 @@
       <KrivusTraining v-else-if="tab === 'treinamento'" :client="client" :documents="documents" @refresh="refresh"
         @open-document="openById" @release="id => deliveries.open(documents.find(d => d.id === id))" />
       <template v-else>
+        <KrivusStageFolders v-if="tab === 'documentos' && !errors.includes('documentos')" :client="client"
+          :documents="documents" :selected="docPhase" @select="openFolder" />
         <div v-if="tab === 'documentos'" class="kr-filters">
-          <q-select v-model="docPhase" :options="phaseFilters" label="Etapa" outlined dense emit-value map-options />
           <q-input v-model="search" outlined dense clearable label="Buscar documento" type="search">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
           <q-select v-model="docFilter" :options="docOptions" label="Mostrar" outlined dense emit-value map-options />
           <button class="secondary" @click="startWizard()">Usar modelo</button>
-          <button class="primary" @click="editor.create(creationPhase)">Adicionar documento</button>
+          <button class="primary" @click="editor.create(creationPhase)"><q-icon name="add" /> Adicionar documento</button>
         </div>
 
         <div :key="tab" class="content" :class="{ columns: tab === 'jornada' }">
           <template v-if="tab === 'jornada'">
-            <KrivusRoadmap class="stages" :active="phase" :client="client" :items="documents"
-              @select="value => navigate('jornada',value)" />
+            <div class="stages">
+              <KrivusRoadmap :active="phase" :client="client" :items="documents" @select="value => navigate('jornada',value)" />
+              <div class="stage-bar" aria-live="polite">
+                <div>
+                  <strong>{{ phaseName(phase) }}</strong>
+                  <small v-if="phase === client.fase">Etapa atual de {{ client.nome }}</small>
+                  <small v-else>Em consulta · Etapa atual: {{ phaseName(client.fase) }}</small>
+                </div>
+                <button v-if="phase !== client.fase && client.situacao !== 'encerrado'" class="secondary"
+                  :disabled="loading || saving" @click="changePhase = true">Definir como atual</button>
+                <button v-if="unassigned" class="unassigned" @click="openFolder('')">{{ unassigned }} a classificar</button>
+                <button class="secondary" @click="startWizard()">Usar modelo</button>
+                <button class="primary" @click="editor.create(phase)"><q-icon name="add" /> Adicionar documento</button>
+              </div>
+            </div>
 
             <aside class="next" :class="{ late:pending?.prazo && pending.prazo < today, today:pending?.prazo === today }">
               <div class="caption"><q-icon name="task_alt" size="18px" /> Próxima ação</div>
@@ -66,7 +95,7 @@
               </template>
               <button v-else-if="client.situacao !== 'encerrado'" @click="schedule({ titulo:'', fase: phase })"><q-icon name="add" /> Criar tarefa</button>
             </aside>
-            <section :key="phase" class="feature kr-surface" aria-label="Documentos em foco"
+            <section v-if="!errors.includes('documentos')" :key="phase" class="feature kr-surface" aria-label="Documentos em foco"
               @keydown.left.prevent="browse(-1)" @keydown.right.prevent="browse(1)">
               <div class="copy">
                 <div v-if="current.length > 1" class="browse">
@@ -87,7 +116,7 @@
                 </button>
                 <button v-if="!featured.entrega && canRelease(featured)" class="review" :disabled="loading || errors.includes('documentos')" @click="deliveries.open(featured)">Revisar para liberar</button>
                 </div>
-                <button v-else class="primary" @click="editor.create(creationPhase)">Adicionar documento</button>
+                <button v-else-if="!loading && !errors.includes('documentos')" class="secondary" @click="openFolder(phase)">Abrir pasta</button>
               </div>
               <button v-if="featured" class="cover" @pointermove="tilt" @pointerleave="resetTilt" :class="{ plain: !cover }" @click="openDoc(featured)" :aria-label="'Abrir ' + featured.titulo">
                 <img v-if="cover" :key="featured.id" :src="cover" alt="" />
@@ -102,34 +131,18 @@
 
           </template>
 
-          <div v-if="tab !== 'historico'" class="files">
-            <section v-for="group in groups" :key="group.value" class="kr-surface">
-              <div class="line between">
-                <h3>{{ tab === 'jornada' ? 'Documentos da etapa' : group.label }}</h3>
-                <button v-if="tab === 'jornada'" @click="search = ''; docFilter = 'all'; docPhase = 'all'; navigate('documentos')">Ver todos <q-icon name="arrow_forward" /></button>
-                <button v-else-if="group.value" @click="navigate('jornada', group.value)">Ver etapa <q-icon name="arrow_forward" /></button>
-              </div>
-              <div v-for="doc in group.items" :key="doc.id" class="file line" :class="{ selected: tab === 'jornada' && featured?.id === doc.id }">
-                <button class="file-link line" @click="openDoc(doc)">
-                  <q-icon :name="doc.url_externa ? 'open_in_new' : doc.tem_arquivo ? 'picture_as_pdf' : 'description'" size="20px" />
-                  <span>{{ doc.titulo }}
-                    <small><b :class="{ shared:doc.entrega }"><q-icon :name="doc.entrega ? 'visibility' : 'lock_outline'" /> {{ doc.entrega ? 'No portal' : 'Privado' }}</b> · v{{ doc.versao }} · {{ doc.arquivado ? 'Histórico' : doc.status }}{{ doc.destaque ? ' · Destaque' : '' }}</small>
-                    <small v-if="doc.documento_origem_titulo">Vinculado a {{ doc.documento_origem_titulo }}</small>
-                  </span>
-                </button>
-                <button class="manage" :aria-label="'Gerenciar ' + doc.titulo" @click="editor.open(doc)"><q-icon name="more_horiz" size="22px" /><q-tooltip>Gerenciar documento</q-tooltip></button>
-              </div>
-              <div v-if="tab === 'jornada'" class="tools line">
-                <button @click="editor.create(creationPhase)"><q-icon name="add" /> Adicionar</button>
-                <button @click="startWizard()">Usar modelo</button>
-                <button v-if="client.fase !== phase && client.situacao !== 'encerrado'" @click="changePhase = true">Definir como atual</button>
-              </div>
-            </section>
-            <div v-if="!groups.length && !loading && !errors.includes('documentos')" class="kr-surface q-pa-lg text-center">
-              Nenhum documento encontrado.
-              <button v-if="docFilter !== 'all' || docPhase !== 'all' || search" class="secondary" @click="search = ''; docFilter = 'all'; docPhase = 'all'">Limpar filtros</button>
+          <template v-if="tab !== 'historico' && !errors.includes('documentos')">
+            <KrivusStageFiles v-if="groups.length" :groups="groups" :documents="documents" :client="client"
+              :journey="tab === 'jornada'" :featured="tab === 'jornada' ? featured?.id : undefined"
+              @open="openDoc" @manage="doc => editor.open(doc)" @moved="documentSaved" @folder="openFolder"
+              @stage="value => navigate('jornada', value)" />
+            <div v-else-if="!loading" class="kr-surface q-pa-lg text-center">
+              <h3>{{ docPhase === 'all' ? 'Acervo' : phaseName(docPhase) }}</h3>
+              <p class="q-mt-md">{{ search || docFilter !== 'all' ? 'Nenhum documento corresponde aos filtros.' : 'Nenhum documento nesta pasta.' }}</p>
+              <button v-if="search || docFilter !== 'all'" class="secondary" @click="openFolder(docPhase)">Limpar filtros</button>
+              <button v-else-if="docPhase && docPhase !== 'all'" class="secondary" @click="editor.create(docPhase)">Adicionar em {{ phaseName(docPhase) }}</button>
             </div>
-          </div>
+          </template>
 
           <section v-if="tab !== 'documentos'" :class="['timeline', { 'kr-surface q-pa-lg': tab === 'historico' }]">
             <div class="line between">
@@ -151,7 +164,7 @@
       <KrivusDocumentDialog ref="editor" :documents="documents" :client="client" @refresh="documentSaved" />
       <KrivusDeliveries ref="deliveries" :client="client" :documents="documents" @refresh="refresh" />
       <KrivusDocWizard ref="wizard" :documents="errors.includes('documentos') ? undefined : documents" v-model="wizardOpen" :client="client" :templates="templates"
-        :fase="wizardMilestone?.fase || creationPhase" :milestone-id="wizardMilestone?.id" @created="documentSaved" @client-updated="updated => client = updated" />
+        :fase="wizardMilestone?.fase || (tab === 'documentos' && (!docPhase || docPhase === 'all') ? null : creationPhase)" :milestone-id="wizardMilestone?.id" @created="wizardSaved" @client-updated="updated => client = updated" />
 
       <q-dialog v-model="changePhase" :persistent="saving">
         <q-card class="q-pa-lg" style="width: min(460px,96vw)">
@@ -208,6 +221,8 @@ import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import api from 'src/services/KrivusService'
 import { phaseOptions, phaseName, safeLink, canRelease, apiError, datesFromToday, dueLabel, displayDate } from './journey'
+import KrivusStageFiles from './KrivusStageFiles.vue'
+import KrivusStageFolders from './KrivusStageFolders.vue'
 import KrivusRoadmap from './KrivusRoadmap.vue'
 import KrivusTaskDialog from './KrivusTaskDialog.vue'
 import KrivusDocWizard from './KrivusDocWizard.vue'
@@ -225,8 +240,15 @@ const router = useRouter()
 const portfolio = inject('krivus-portfolio', null)
 const tabs = { jornada:'Jornada', cadastro:'Cadastro', documentos:'Documentos', contrato:'Contrato', treinamento:'Treinamento', historico:'Histórico', operacao:'Operação' }
 const tabIcons = { jornada:'route', cadastro:'badge', documentos:'folder_open', contrato:'assignment', treinamento:'school', historico:'history', operacao:'tune' }
-const docPhase = ref('all')
-const phaseFilters = [{ value:'all',label:'Todas as etapas' }, ...phaseOptions, { value:'', label:'A classificar' }]
+const compact = computed(() => $q.screen.width < 930 || ($q.screen.gt.sm && $q.screen.width < 1240))
+const mainTabs = { jornada: tabs.jornada, documentos: tabs.documentos }
+const visibleTabs = computed(() => compact.value ? mainTabs : tabs)
+const otherTabs = Object.keys(tabs).filter(key => !mainTabs[key])
+const docPhase = computed(() => {
+  if (route.query.fase === 'pendentes') return ''
+  return phaseOptions.find(p => p.value === route.query.fase)?.value || 'all'
+})
+const phaseFilters = [...phaseOptions, { value:'', label:'A classificar' }]
 const docFilter = ref('all')
 const docOptions = [
   { value:'all', label:'Todos os documentos' }, { value:'current', label:'Em uso' },
@@ -283,12 +305,18 @@ const search = ref('')
 let request = 0
 
 function navigate(aba, fase = phase.value) {
-  router.replace({ path: route.path, query: { aba, fase } })
+  return router.replace({ path: route.path, query: { aba, fase: fase === 'all' ? undefined : fase } })
 }
 const today = datesFromToday()[0].value
 const pending = computed(() => client.value?.proxima_tarefa || tasks.value.find(t => !t.concluida))
 function byPriority(a, b) {
   return Number(!!a.arquivado) - Number(!!b.arquivado) || Number(!!b.destaque) - Number(!!a.destaque)
+}
+const unassigned = computed(() => documents.value.filter(d => !d.fase).length)
+function openFolder(value) {
+  search.value = ''
+  docFilter.value = 'all'
+  navigate('documentos', value === '' ? 'pendentes' : value)
 }
 const current = computed(() => documents.value.filter(d => d.fase === phase.value && !d.arquivado))
 const selectedId = ref(null)
@@ -312,9 +340,9 @@ function includeDoc(d) {
   }
 }
 const groups = computed(() => {
-  if (tab.value === 'jornada') return [{ value:phase.value, items:current.value }]
+  if (tab.value === 'jornada') return [{ value:phase.value, label:phaseName(phase.value), items:current.value }]
   const needle = normalize(search.value || '').trim()
-  return phaseFilters.slice(1).filter(group => docPhase.value === 'all' || docPhase.value === group.value).map(group => ({
+  return phaseFilters.filter(group => docPhase.value === 'all' || docPhase.value === group.value).map(group => ({
     ...group,
     items: documents.value.filter(d => includeDoc(d) && (d.fase || '') === group.value &&
       normalize([d.titulo, d.tipo, group.label, d.resumo, d.documento_origem_titulo].join(' ')).includes(needle)),
@@ -381,14 +409,31 @@ async function load() {
   }
 }
 onMounted(load)
+// Mudar a rota fecha os diálogos do Quasar. Só abra a pasta após a revisão do modelo.
+let pendingDocument = null
+function wizardSaved(doc) {
+  pendingDocument = doc
+  refresh()
+}
+watch(wizardOpen, open => {
+  if (open || !pendingDocument) return
+  if (route.params.slug === slug) showDocument(pendingDocument)
+  pendingDocument = null
+})
 function documentSaved(doc) {
+  showDocument(doc)
+  refresh()
+}
+function showDocument(doc) {
   if (tab.value === 'documentos' && doc?.fase) {
-    if (docPhase.value !== 'all') docPhase.value = doc.fase
+    if (docPhase.value !== 'all' && docPhase.value !== doc.fase) openFolder(doc.fase)
     if (!includeDoc(doc)) docFilter.value = 'all'
     search.value = ''
   }
-  if (doc?.fase === phase.value && !doc.arquivado) selectedId.value = doc.id
-  refresh()
+  if (doc?.fase && !doc.arquivado && tab.value === 'jornada') {
+    if (doc.fase !== phase.value) navigate('jornada', doc.fase).then(() => { selectedId.value = doc.id })
+    else selectedId.value = doc.id
+  }
 }
 function refresh() {
   load()
@@ -428,11 +473,13 @@ async function save(action) {
   if (saving.value) return
   saving.value = true
   try {
-    await action()
+    const { data } = await action()
+    const changed = changePhase.value
+    if (changed) client.value = data
     const finished = recording.value && task.value
     changePhase.value = recording.value = false
     refresh()
-    $q.notify({ type:'positive', message:finished ? 'Tarefa concluída.' : 'Registro salvo.' })
+    $q.notify({ type:'positive', message:changed ? 'Etapa atual salva em ' + phaseName(data.fase) + '.' : finished ? 'Tarefa concluída.' : 'Registro salvo.' })
   } catch (e) {
     $q.notify({ type:'negative', message:apiError(e,'Não foi possível salvar. Tente novamente.') })
   } finally {
@@ -455,7 +502,7 @@ function submitRecord() {
 .line { display:flex; gap:12px; align-items:center; min-width:0; }
 .between { justify-content:space-between; }
 header > div, .line > span, .columns > * { min-width:0; }
-header .line, .tools { flex-wrap:wrap; }
+header .line { flex-wrap:wrap; }
 .tag { font-size:12px; font-weight:700; border-radius:6px; padding:6px 10px; color:var(--kr-green); background:#ddf3eb; }
 button { background:none; border:0; font:inherit; color:inherit; font-weight:700; text-align:left; padding:0; min-height:44px; cursor:pointer; }
 button:hover { color:var(--kr-wine); }
@@ -485,15 +532,7 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
 .next .caption { color:var(--kr-muted); }
 .next h3 { margin-top:12px; font-size:21px; }
 .next button { margin-top:8px; font-size:13px; text-decoration:underline; text-underline-offset:4px; }
-.files section { overflow:hidden; margin-bottom:16px; }
-.files .between, .file, .tools { padding:10px 22px; }
-.files .between button,.tools button,.timeline .between button { color:var(--kr-wine); font-size:13px; }
-.file, .tools { border-top:1px solid #e9edef; }
-.file-link { flex:1; }
-.file-link > i { display:grid; place-items:center; color:#476679; background:#f0f4f6; width:35px; height:38px; border-radius:7px; flex:none; }
-.file button:last-child { min-width:44px; text-align:center; }
-.file-link span { overflow-wrap:anywhere; }
-.tools { padding-block:3px; justify-content:space-between; }
+.timeline .between button { color:var(--kr-wine); font-size:13px; }
 .event { display:block; width:calc(100% - 5px); padding:0 0 0 22px; margin:16px 0 0 5px; position:relative; }
 .event::before, .event::after { content:''; position:absolute; }
 .event::before { width:7px; height:7px; border-radius:50%; background:#7391a3; top:5px; left:-4px; }
@@ -522,10 +561,6 @@ small { display:block; font-size:12px; font-weight:500; color:var(--kr-muted); m
   .copy { padding:19px; }
   .actions { gap:7px; }
   .actions button { font-size:12px; padding:10px; }
-  .files .between,.file,.tools { padding:8px 14px; }
-  .files h3 { font-size:16px; }
-  .file-link > i { display:none; }
-  .files .between button { flex:none; }
 }
 @media(max-width:365px){
   nav { font-size:12px; gap:7px; }
@@ -548,17 +583,16 @@ nav button i { font-size:18px; }
 .shortcuts { display:flex; gap:6px; grid-column:1/-1; flex-wrap:wrap; }
 .shortcuts button { padding:0 12px; border:1px solid #d5dfe6; border-radius:10px; font-size:13px; }
 .shortcuts button[aria-pressed=true] { color:#93204f; background:#fff0f6; border-color:#cb759b; }
-.file:hover, .event:hover { background:#f8fafc; }
-.file-link:hover > i { color:var(--kr-wine); background:#fae5ef; }
+.event:hover { background:#f8fafc; }
 .event { transition:color .18s; }
 .event:hover::before { background:var(--kr-wine); transform:scale(1.5); }
 .event::before { transition:transform .2s; }
 @media(max-width:620px) {
-  nav button i { display:none; }
+  nav button i:not(.arrow) { display:none; }
+  nav button .arrow { margin-left:-5px; }
   nav { justify-content:space-between; gap:4px; }
   .task-actions { margin-top:10px; }
   .timeline.kr-surface { padding:14px; }
-  .files .between { flex-wrap:wrap; }
 }
 .tag.prospeccao { color:#265487; background:#deecfa; }
 .tag.proposta { color:#8b2652; background:#fbe5ef; }
@@ -576,6 +610,19 @@ nav button i { font-size:18px; }
 .review { color:var(--kr-wine); font-size:13px; }
 .review:hover { text-decoration:underline; }
 .stages { grid-column:1/-1; margin-bottom:0; }
+.stages :deep(.road) { margin:0; border-radius:18px 18px 0 0; }
+.stage-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:white; padding:14px 20px; border:1px solid var(--kr-line); border-radius:0 0 18px 18px; }
+.stage-bar > div { margin-right:auto; }
+.stage-bar strong { font-size:18px; font-weight:780; }
+.stage-bar small { font-size:13px; }
+.stage-bar .unassigned { color:#85560d; background:#fff5de; padding:0 12px; border-radius:10px; font-size:13px; }
+.phase-tag { font-size:13px; font-weight:700; color:var(--kr-muted); }
+@media(max-width:760px) {
+  .stage-bar { padding:12px; gap:8px; }
+  .stage-bar > div { width:100%; }
+  .stage-bar button { flex:auto; padding-inline:10px; }
+  .kr-filters button { flex:auto; padding-inline:8px; }
+}
 .task-meta { display:flex; flex-wrap:wrap; align-items:center; gap:0 12px; margin-top:5px; }
 .task-meta button { margin:0; color:inherit; text-decoration-style:dotted; }
 .task-meta b { font-size:13px; }
@@ -588,15 +635,13 @@ nav button i { font-size:18px; }
   .feature { grid-column:1; grid-row:2; }
 }
 @media(max-width:900px) {
-  .next { grid-row:1; }
+  .next { grid-row:auto; }
   .task-meta { justify-content:space-between; }
   .task-actions { margin-top:4px; }
   .next h3 { font-size:18px; margin-top:7px; }
 }
 .access i { font-size:16px; }
 .shared { color:var(--kr-green); }
-.file.selected { box-shadow:inset 3px 0 var(--kr-wine); background:#fffbfd; }
-.manage { color:var(--kr-muted); }
 .origin { color:inherit; margin-top:8px; }
 .next.late { border-color:#f4cecd; background:#fff0eb; }
 .next.late :is(.caption,h3,p) { color:#8e3340; }
@@ -625,7 +670,7 @@ nav button i { font-size:18px; }
 }
 @media(max-width:360px) {
   .actions i { display:none; }
-  nav { grid-template-columns:1fr 1fr; }
+  nav { grid-template-columns:auto auto auto; }
 }
 @media(prefers-reduced-motion:reduce) {
   .cover:hover img,.cover:hover .paper { transform:none; rotate:0deg; }

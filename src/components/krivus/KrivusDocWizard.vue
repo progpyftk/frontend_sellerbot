@@ -42,6 +42,8 @@
             <q-icon name="description" size="22px" /><strong class="col">{{ template.nome }}</strong>
             <q-btn v-if="templates.length > 1" flat no-caps label="Trocar" @click="step = 'pick'" />
           </div>
+          <q-select v-model="chosenPhase" outlined dense emit-value map-options class="q-mt-md"
+            label="Salvar na etapa" :options="phaseOptions" :disable="!!milestoneId || dependent" />
           <section v-if="dependent" class="origin">
             <q-linear-progress v-if="loadingOrigins" indeterminate aria-label="Buscando contratos" />
             <p v-else-if="originFailed" role="alert" class="notice warning">
@@ -121,7 +123,7 @@ import { useQuasar } from 'quasar'
 import KrivusService from 'src/services/KrivusService'
 import TipTapEditor, { documentText, reviewHint, confirmDiscard } from './TipTapEditor.vue'
 import { buildWizardFields, contractOptions, needsContract, normalizeSearch, documentTypes } from 'src/utils/krivusVariables'
-import { apiError, phaseName } from './journey'
+import { apiError, phaseName, phaseOptions } from './journey'
 import { downloadPdf } from './downloadPdf'
 
 const model = defineModel({ type: Boolean, default: false })
@@ -144,7 +146,18 @@ const typeLabel = type => documentTypes.find(t => t.value === type)?.label || ty
 const filtered = computed(() => props.templates.filter(t =>
   normalizeSearch(t.nome + ' ' + typeLabel(t.tipo)).includes(normalizeSearch(search.value))))
 const dependent = computed(() => needsContract(template.value?.tipo))
-const documentPhase = computed(() => dependent.value && !props.milestoneId ? 'contrato' : props.fase || props.client?.fase)
+const chosenPhase = ref(null)
+const documentPhase = computed(() => chosenPhase.value || props.fase || props.client?.fase)
+
+function suggestedPhase(kind) {
+  if (props.milestoneId) return props.fase || props.client.fase
+  if (needsContract(kind)) return 'contrato'
+  if (props.fase) return props.fase
+  if (['contrato','termo_adesao'].includes(kind)) return 'contrato'
+  if (kind === 'proposta') return 'proposta'
+  if (['relatorio','termo_entrega','recibo_pagamento','nf','pop'].includes(kind)) return 'acompanhamento'
+  return props.client.fase
+}
 const fetched = ref(null)
 const selectedOrigin = ref(null)
 const loadingOrigins = ref(false)
@@ -187,7 +200,7 @@ const groups = computed(() => [
 const validTitle = computed(() => !!doc.value.titulo?.trim() && doc.value.titulo.length <= 200)
 const canSave = computed(() => validTitle.value && !!documentText(doc.value.content).trim())
 const hint = computed(() => reviewHint(doc.value.content))
-const snapshot = computed(() => JSON.stringify(step.value === 'review' ? [doc.value.titulo, doc.value.content] : [values.value, selectedOrigin.value]))
+const snapshot = computed(() => JSON.stringify(step.value === 'review' ? [doc.value.titulo, doc.value.content] : [values.value, selectedOrigin.value, chosenPhase.value]))
 const dirty = computed(() => !!saved.value && saved.value !== snapshot.value)
 
 function close() {
@@ -201,6 +214,7 @@ function reset() {
   search.value = ''
   step.value = 'pick'
   template.value = null
+  chosenPhase.value = null
   values.value = Object.create(null)
   doc.value = {}
   saved.value = error.value = ''
@@ -221,6 +235,7 @@ function pickTemplate(t) {
   }
   confirmDiscard($q, dirty.value, () => {
     template.value = t
+    chosenPhase.value = suggestedPhase(t.tipo)
     error.value = ''
     selectedOrigin.value = null
     if (dependent.value && !fetched.value && !props.documents && !loadingOrigins.value) loadOrigins()

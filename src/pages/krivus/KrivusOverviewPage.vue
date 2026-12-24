@@ -98,6 +98,9 @@
                 </router-link>
                 <div>
                   <span v-if="!board" class="phase" :class="c.situacao">{{ c.situacao_label }}</span>
+                  <router-link class="phase-files" draggable="false" :to="{ name:'krivus-client', params:{slug:c.slug}, query:{aba:'documentos',fase:c.fase} }">
+                    <q-icon name="folder_open" /> {{ phaseName(c.fase) }} · {{ c.current_stage_documents?.length || 0 }}
+                  </router-link>
                   <small v-if="c.status === 'pausado' || c.aguardando_cliente">
                     {{ c.status === 'pausado' ? 'Pausado' : 'Aguardando cliente' }}
                   </small>
@@ -418,6 +421,9 @@ nav .chosen { color:var(--kr-wine); }
 .operations .q-btn { min-height: 44px; padding: 6px 10px; }
 strong { display: block; font-weight: 700; }
 .identity strong { font-size: 16px; }
+.phase-files { display:flex; align-items:center; gap:4px; font-size:12px; font-weight:650; color:var(--kr-muted); margin-top:5px; padding:4px 0; text-decoration:none; }
+.phase-files:hover, .phase-files:focus-visible { color:var(--kr-wine); text-decoration:underline; }
+.phase-files i { font-size:16px; }
 .phase { font-weight: 700; color: var(--kr-green); }
 small { display: block; color: var(--kr-muted); font-size: 12px; margin-top: 3px; }
 .overdue { color: #aa2943; font-weight: 700; }
