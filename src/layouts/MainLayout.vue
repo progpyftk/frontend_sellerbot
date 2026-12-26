@@ -177,7 +177,7 @@ import { useRoute, useRouter } from "vue-router"
 import { useQuasar } from "quasar"
 import FeedbackFAB from "src/components/common/FeedbackFAB.vue"
 import { filtrarMenu, podeAbrir } from "src/utils/acessos"
-import { getClienteId, setClienteId } from "src/services/clienteService"
+import { TODOS, getClienteId, podeVerTodos, setClienteId } from "src/services/clienteService"
 
 const store = useStore()
 const router = useRouter()
@@ -187,8 +187,11 @@ const drawer = ref($q.screen.gt.sm)
 const currentUser = computed(() => store.currentUser)
 const papel = computed(() => ({ dev: "Dev", master: "Master", equipe: "Equipe" }[currentUser.value?.nivel] ||
   (currentUser.value?.is_staff ? "Administrador" : currentUser.value?.is_read_only ? "Consulta" : "Cliente")))
-const clientes = computed(() => currentUser.value?.clientes || [])
-const clienteId = getClienteId()
+const clientes = computed(() => {
+  const lista = currentUser.value?.clientes || []
+  return podeVerTodos(currentUser.value) ? [{ id: TODOS, nome: "Todos os clientes" }, ...lista] : lista
+})
+const clienteId = getClienteId() ?? TODOS
 
 // Recarrega a página: nenhuma tela pode continuar com dados do cliente anterior.
 const trocarCliente = (id) => {

@@ -55,6 +55,11 @@ export const setupInterceptors = (store) => {
         Notify.create({ type: "warning", message: error.response.data.detail });
       }
 
+      // Tela ou ação de um cliente só, aberta em "Todos os clientes" (ACS-3).
+      if (error.response?.data?.code === "escolha_cliente") {
+        Notify.create({ type: "info", message: error.response.data.detail, group: "escolha_cliente" });
+      }
+
       if (
         error.response &&
         error.response.status === 401 &&

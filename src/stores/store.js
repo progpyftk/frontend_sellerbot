@@ -8,7 +8,7 @@ import {
   setAccessToken, setRefreshToken, clearTokens
 } from "src/services/tokenService";
 
-import { conferirCliente } from "src/services/clienteService";
+import { conferirCliente, emVisaoGlobal } from "src/services/clienteService";
 
 export const useStore = defineStore("main", {
   state: () => ({
@@ -22,7 +22,7 @@ export const useStore = defineStore("main", {
   // Um getter para a interface saber facilmente se está logado
   getters: {
     isAuthenticated: (state) => !!state.authToken,
-    isReadOnly: (state) => state.currentUser?.is_read_only === true || state.currentUser?.role === "read_only" ||
+    isReadOnly: (state) => emVisaoGlobal(state.currentUser) || state.currentUser?.is_read_only === true || state.currentUser?.role === "read_only" ||
       state.currentUser?.areas?.[AREA_POR_ROTA[state.currentRoute]] === "consulta",
     canWrite() { return !this.isReadOnly },
   },

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { cabecalhoCliente, conferirCliente, getClienteId, limparCliente, setClienteId } from "src/services/clienteService";
+import { cabecalhoCliente, conferirCliente, emVisaoGlobal, getClienteId, limparCliente, setClienteId } from "src/services/clienteService";
 
 const equipe = { clientes: [{ id: 1, nome: "Dose Verde" }, { id: 2, nome: "Livpro" }] };
 
@@ -25,6 +25,16 @@ describe("cliente aberto", () => {
     setClienteId(1);
     conferirCliente({ nivel: null, clientes: [] });
     expect(cabecalhoCliente()).toEqual({});
+  });
+
+  it("dev e master começam em todos os clientes, sem cabeçalho", () => {
+    const master = { nivel: "master", ...equipe };
+    expect(conferirCliente(master)).toBe(false);
+    expect(cabecalhoCliente()).toEqual({});
+    expect(emVisaoGlobal(master)).toBe(true);
+    setClienteId(2);
+    expect(emVisaoGlobal(master)).toBe(false);
+    expect(emVisaoGlobal({ nivel: "equipe" })).toBe(false);
   });
 
   it("outra aba trocar de cliente não muda esta", () => {

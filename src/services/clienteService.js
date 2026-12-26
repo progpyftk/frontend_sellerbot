@@ -23,14 +23,20 @@ export const limparCliente = () => {
   localStorage.removeItem(CHAVE);
 };
 
+/** Dev e master veem a soma de todos os clientes, só para consulta. */
+export const TODOS = 0;
+export const podeVerTodos = (user) => ["dev", "master"].includes(user?.nivel);
+export const emVisaoGlobal = (user) => podeVerTodos(user) && !getClienteId();
+
 /** Acerta o cliente aberto com a lista do login. Devolve true quando ele mudou. */
 export const conferirCliente = (user) => {
   const clientes = user?.clientes || [];
   const atual = getClienteId();
   if (clientes.some((cliente) => cliente.id === atual)) return false;
-  if (clientes.length) setClienteId(clientes[0].id);
+  if (podeVerTodos(user)) setClienteId(TODOS);
+  else if (clientes.length) setClienteId(clientes[0].id);
   else limparCliente();
-  return getClienteId() !== atual;
+  return (getClienteId() || null) !== (atual || null);
 };
 
 export const cabecalhoCliente = () => {
