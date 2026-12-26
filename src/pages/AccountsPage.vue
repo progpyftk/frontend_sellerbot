@@ -12,9 +12,6 @@
           <div class="header-title">Contas Marketplaces</div>
         </div>
       </div>
-      <!-- ACS-7: quem não vende no Mercado Livre não tem linha de conta de onde abrir a conexão do Tiny. -->
-      <q-btn v-if="canWrite" outline no-caps color="primary" icon="receipt_long" label="Conectar Tiny por CNPJ"
-        class="q-ml-auto" @click="openTinySetup(null)" />
     </div>
 
     <!-- ══════════════════════════════════════════════════════ TABS -->
@@ -34,6 +31,11 @@
           <div class="tab-tiktok-badge">TIKTOK</div>
           TikTok Shop
           <span class="tab-count" v-if="tiktokAccounts.length > 0">{{ tiktokAccounts.length }}</span>
+        </button>
+        <button :class="['tab-btn', activeTab === 'tiny' ? 'tab-btn--active' : '']" @click="activeTab = 'tiny'">
+          <div class="tab-tiny-badge">TINY</div>
+          Tiny ERP
+          <span class="tab-count" v-if="tinyAccounts.length > 0">{{ tinyAccounts.length }}</span>
         </button>
       </div>
     </div>
@@ -432,6 +434,77 @@
         </div>
       </div>
 
+      <!-- ==================== TAB TINY ==================== -->
+      <div v-show="activeTab === 'tiny'" class="tab-content">
+        <div class="tab-header">
+          <div class="tab-title">Contas Tiny</div>
+          <q-btn v-if="canWrite" unelevated color="primary" icon="add_circle" label="Conectar Conta Tiny"
+            @click="openTinySetup(null)" size="sm">
+            <q-tooltip>Conectar o Tiny de uma empresa pelo CNPJ</q-tooltip>
+          </q-btn>
+        </div>
+
+        <div class="table-wrap">
+          <div v-if="loadingTiny" class="flex flex-center q-pa-xl">
+            <q-spinner color="primary" size="3em" />
+          </div>
+
+          <div v-else-if="tinyLoadError" class="empty-state">
+            <q-icon name="cloud_off" size="48px" style="color:#9aa0ac" />
+            <div style="font-size:15px; font-weight:600; color:#1a1f36">Não foi possível carregar as contas Tiny</div>
+            <q-btn flat no-caps color="primary" label="Tentar de novo" @click="getTinyAccounts" />
+          </div>
+
+          <q-table v-else-if="tinyAccounts.length > 0" :rows="tinyAccounts" :columns="tinyColumns" row-key="cnpj" flat
+            :pagination="{ rowsPerPage: 10 }" class="accounts-table">
+            <template v-slot:header-cell="props">
+              <q-th :props="props" class="th-cell">{{ props.col.label }}</q-th>
+            </template>
+
+            <template v-slot:body-cell-is_connected="props">
+              <q-td :props="props">
+                <span :class="['status-chip', props.row.is_connected ? 'status-chip--pos' : 'status-chip--neg']">
+                  {{ props.row.is_connected ? 'Conectada' : 'Reconectar' }}
+                </span>
+              </q-td>
+            </template>
+
+            <template v-slot:body-cell-fiscal_sync="props">
+              <q-td :props="props" class="text-center">
+                <span :class="['status-chip', props.row.fiscal_sync?.enabled ? 'status-chip--pos' : 'status-chip--neutral']">
+                  {{ props.row.fiscal_sync?.enabled ? 'Ativo' : 'Inativo' }}
+                </span>
+              </q-td>
+            </template>
+
+            <template v-slot:body-cell-token_expires_at="props">
+              <q-td :props="props" class="td-muted">{{ formatDate(props.row.token_expires_at) }}</q-td>
+            </template>
+
+            <template v-slot:body-cell-actions="props">
+              <q-td :props="props" class="text-center q-gutter-xs">
+                <q-btn v-if="canWrite" flat round dense size="sm" :color="props.row.is_connected ? 'grey-6' : 'negative'"
+                  :icon="props.row.is_connected ? 'link' : 'link_off'" @click="openTinySetup(props.row)">
+                  <q-tooltip>{{ props.row.is_connected ? 'Configurar conta Tiny' : 'Reconectar conta Tiny' }}</q-tooltip>
+                </q-btn>
+                <q-btn v-if="canWrite && props.row.is_connected" flat round dense size="sm" color="primary" icon="sync"
+                  :loading="syncingCnpj === props.row.cnpj" @click="syncCustoMedioProduto(props.row)">
+                  <q-tooltip>Importar produtos e custos do Tiny</q-tooltip>
+                </q-btn>
+              </q-td>
+            </template>
+          </q-table>
+
+          <div v-else class="empty-state">
+            <div class="shopee-empty-icon">
+              <div class="tab-tiny-badge" style="margin: 0 auto;">TINY</div>
+            </div>
+            <div style="font-size:15px; font-weight:600; color:#1a1f36">Nenhuma conta Tiny</div>
+            <div v-if="canWrite" style="color:#9aa0ac; font-size:13px">Clique em "Conectar Conta Tiny" para começar.</div>
+          </div>
+        </div>
+      </div>
+
     </div>
 
     <!-- ══════════════════════════════════════════════════════ DIALOGS -->
@@ -755,6 +828,9 @@ const deleteDialogTiktok = ref(false)
 const tiktokAccountToDelete = ref(null)
 
 // --- Tiny ---
+const loadingTiny = ref(true)
+const tinyLoadError = ref(false)
+const tinyAccounts = ref([])
 const tinyDialog = ref(false)
 const tinyConnecting = ref(false)
 const syncingCnpj = ref(null)
@@ -808,6 +884,17 @@ const shopeeColumns = [
 const tiktokColumns = [
   { name: 'shop_name', align: 'left', label: 'Loja', field: 'shop_name' },
   { name: 'is_connected', align: 'center', label: 'Status', field: 'is_connected' },
+  { name: 'token_expires_at', align: 'left', label: 'Token Expira em', field: 'token_expires_at' },
+  { name: 'actions', align: 'center', label: 'Ações', field: 'actions' },
+]
+
+// --- Colunas Tiny ---
+const tinyColumns = [
+  { name: 'name', align: 'left', label: 'Empresa', field: row => row.name || '—' },
+  { name: 'cnpj', align: 'left', label: 'CNPJ', field: 'cnpj', format: value => formatCNPJ(value) },
+  { name: 'is_connected', align: 'left', label: 'Status', field: 'is_connected' },
+  { name: 'products_count', align: 'center', label: 'Custos importados', field: 'products_count' },
+  { name: 'fiscal_sync', align: 'center', label: 'NF-e pelo Tiny', field: row => !!row.fiscal_sync?.enabled },
   { name: 'token_expires_at', align: 'left', label: 'Token Expira em', field: 'token_expires_at' },
   { name: 'actions', align: 'center', label: 'Ações', field: 'actions' },
 ]
@@ -1166,6 +1253,20 @@ const deleteTiktokAccount = async () => {
 
 // ==================== Tiny ====================
 
+const getTinyAccounts = async () => {
+  loadingTiny.value = true
+  tinyLoadError.value = false
+  try {
+    const { data } = await api.get('/api/erps/tiny/accounts/')
+    tinyAccounts.value = data
+  } catch (error) {
+    console.error('Erro ao buscar contas Tiny:', error)
+    tinyLoadError.value = true
+  } finally {
+    loadingTiny.value = false
+  }
+}
+
 // O servidor não devolve o segredo; ele só pode ficar em branco enquanto o Client ID for o mesmo.
 const tinySecretSalvo = computed(() =>
   !!tinyForm.value.saved_client_id && tinyForm.value.client_id === tinyForm.value.saved_client_id)
@@ -1181,7 +1282,7 @@ const openTinySetup = async (account) => {
   const isoDate = (value) => value.toISOString().slice(0, 10)
   tinyForm.value = {
     por_cnpj: !account,
-    account_nickname: account?.account_nickname,
+    account_nickname: account?.account_nickname || account?.name,
     cnpj: account?.cnpj || '',
     client_id: '',
     client_secret: '',
@@ -1309,6 +1410,7 @@ const saveTinyFiscalSync = async (enabled) => {
     })
     tinyForm.value.fiscal_sync = data
     tinyForm.value.fiscal_sync_enabled = !!data.enabled
+    getTinyAccounts()
     $q.notify({
       message: enabled ? 'Sincronização fiscal do Tiny ativada.' : 'Sincronização fiscal do Tiny desativada.',
       color: 'positive', position: 'top', timeout: 2500,
@@ -1346,6 +1448,7 @@ const syncCustoMedioProduto = async (account) => {
       color: data.errors > 0 ? 'warning' : 'positive',
       position: 'top', timeout: 5000,
     })
+    getTinyAccounts()
   } catch (error) {
     $q.notify({ message: 'Erro ao sincronizar produtos do Tiny.', color: 'negative', position: 'top' })
   } finally {
@@ -1441,9 +1544,9 @@ onMounted(() => {
     window.history.replaceState({}, document.title, window.location.pathname)
   }
 
-  // Abrir aba correta se vier via ?tab=shopee ou ?tab=tiktokshop
+  // Abrir aba correta se vier via ?tab=shopee, ?tab=tiktokshop ou ?tab=tiny
   const tab = urlParams.get('tab')
-  if (tab === 'shopee' || tab === 'tiktokshop') {
+  if (['shopee', 'tiktokshop', 'tiny'].includes(tab)) {
     activeTab.value = tab
     window.history.replaceState({}, document.title, window.location.pathname)
   }
@@ -1451,6 +1554,7 @@ onMounted(() => {
   getMLAccounts()
   getShopeeAccounts()
   getTiktokAccounts()
+  getTinyAccounts()
 })
 </script>
 
@@ -1512,6 +1616,11 @@ onMounted(() => {
 .tabs-wrap {
   display: flex;
   gap: 0;
+  overflow-x: auto;
+}
+
+.tabs-wrap .tab-btn {
+  flex: none;
 }
 
 .tab-btn {
@@ -1551,6 +1660,19 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   background: #EE4D2D;
+  color: #fff;
+  font-size: 7px;
+  font-weight: 900;
+  border-radius: 4px;
+  padding: 1px 4px;
+  letter-spacing: .04em;
+}
+
+.tab-tiny-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b4fd6;
   color: #fff;
   font-size: 7px;
   font-weight: 900;

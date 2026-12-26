@@ -49,7 +49,7 @@ const status = ref('loading')   // 'loading' | 'success' | 'error'
 const errorMessage = ref('')
 
 const goToAccounts = () => {
-  window.location.href = '/app/accounts'
+  window.location.href = '/app/accounts?tab=tiny'
 }
 
 onMounted(async () => {
