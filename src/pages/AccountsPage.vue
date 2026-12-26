@@ -12,6 +12,9 @@
           <div class="header-title">Contas Marketplaces</div>
         </div>
       </div>
+      <!-- ACS-7: quem não vende no Mercado Livre não tem linha de conta de onde abrir a conexão do Tiny. -->
+      <q-btn v-if="canWrite" outline no-caps color="primary" icon="receipt_long" label="Conectar Tiny por CNPJ"
+        class="q-ml-auto" @click="openTinySetup(null)" />
     </div>
 
     <!-- ══════════════════════════════════════════════════════ TABS -->
@@ -622,7 +625,7 @@
           <div>
             <div style="font-size: 15px; font-weight: 700; color: #1a1f36">Conectar Tiny ERP</div>
             <div style="font-size: 11px; color: #9aa0ac">
-              {{ nomeConta(tinyForm.account_nickname) }} — {{ formatCNPJ(tinyForm.cnpj) }}
+              {{ tinyForm.por_cnpj ? 'Empresa sem conta de marketplace' : `${nomeConta(tinyForm.account_nickname)} — ${formatCNPJ(tinyForm.cnpj)}` }}
             </div>
           </div>
         </div>
@@ -632,6 +635,8 @@
             <template v-slot:avatar><q-icon name="info" /></template>
             Acesse <strong>Tiny ERP → Configurações → Aplicativos</strong> para obter as credenciais.
           </q-banner>
+          <q-input v-if="tinyForm.por_cnpj" v-model="tinyForm.cnpj" label="CNPJ da empresa no Tiny" outlined dense
+            mask="##.###.###/####-##" unmasked-value :rules="[val => (val || '').length === 14 || 'Informe os 14 números']" />
           <q-input v-model="tinyForm.client_id" label="Client ID" outlined dense
             :rules="[val => !!val || 'Obrigatório']" />
           <q-input v-model="tinyForm.client_secret" label="Client Secret" outlined dense type="password"
@@ -1166,7 +1171,7 @@ const tinySecretSalvo = computed(() =>
   !!tinyForm.value.saved_client_id && tinyForm.value.client_id === tinyForm.value.saved_client_id)
 
 const openTinySetup = async (account) => {
-  if (!account.cnpj) {
+  if (account && !account.cnpj) {
     $q.notify({ message: 'Informe o CNPJ primeiro.', color: 'warning', position: 'top' })
     return
   }
@@ -1175,8 +1180,9 @@ const openTinySetup = async (account) => {
   start.setDate(today.getDate() - 3)
   const isoDate = (value) => value.toISOString().slice(0, 10)
   tinyForm.value = {
-    account_nickname: account.account_nickname,
-    cnpj: account.cnpj,
+    por_cnpj: !account,
+    account_nickname: account?.account_nickname,
+    cnpj: account?.cnpj || '',
     client_id: '',
     client_secret: '',
     saved_client_id: '',
@@ -1187,7 +1193,7 @@ const openTinySetup = async (account) => {
     fiscal_end_date: isoDate(today),
   }
   // Pré-preenche credenciais se a conta Tiny já existir
-  try {
+  if (account) try {
     const { data } = await api.get('/api/erps/tiny/status/', { params: { cnpj: account.cnpj } })
     if (data.client_id)     tinyForm.value.client_id     = data.client_id
     if (data.has_client_secret) tinyForm.value.saved_client_id = data.client_id
@@ -1268,6 +1274,10 @@ const saveFiscalInvoiceSync = async (account, enabled, marketplace) => {
 }
 
 const submitTinySetup = async () => {
+  if ((tinyForm.value.cnpj || '').replace(/\D/g, '').length !== 14) {
+    $q.notify({ message: 'Informe os 14 números do CNPJ.', color: 'warning', position: 'top' })
+    return
+  }
   if (!tinyForm.value.client_id || (!tinyForm.value.client_secret && !tinySecretSalvo.value)) {
     $q.notify({ message: 'Preencha Client ID e Client Secret.', color: 'warning', position: 'top' })
     return
