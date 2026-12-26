@@ -95,7 +95,7 @@
           </q-avatar>
           <div class="sidebar-user-info">
             <div class="sidebar-user-name">{{ currentUser.username }}</div>
-            <div class="sidebar-user-role">{{ currentUser.is_staff ? 'Administrador' : currentUser.is_read_only ? 'Consulta' : 'Cliente' }}</div>
+            <div class="sidebar-user-role">{{ papel }}</div>
           </div>
           <q-btn flat round dense icon="logout" class="sidebar-logout" @click="handleLogout">
             <q-tooltip anchor="top middle" self="bottom middle" :offset="[0, 6]">Sair</q-tooltip>
@@ -112,6 +112,10 @@
         <button class="menu-toggle" @click="drawer = !drawer">
           <q-icon name="menu" size="20px" />
         </button>
+
+        <q-select v-if="clientes.length" :model-value="clienteId" :options="clientes" option-value="id"
+          option-label="nome" emit-value map-options dense outlined options-dense label="Cliente"
+          class="cliente-select" @update:model-value="trocarCliente" />
 
         <q-space />
 
@@ -173,6 +177,7 @@ import { useRoute, useRouter } from "vue-router"
 import { useQuasar } from "quasar"
 import FeedbackFAB from "src/components/common/FeedbackFAB.vue"
 import { filtrarMenu, podeAbrir } from "src/utils/acessos"
+import { getClienteId, setClienteId } from "src/services/clienteService"
 
 const store = useStore()
 const router = useRouter()
@@ -180,6 +185,17 @@ const route = useRoute()
 const $q = useQuasar()
 const drawer = ref($q.screen.gt.sm)
 const currentUser = computed(() => store.currentUser)
+const papel = computed(() => ({ dev: "Dev", master: "Master", equipe: "Equipe" }[currentUser.value?.nivel] ||
+  (currentUser.value?.is_staff ? "Administrador" : currentUser.value?.is_read_only ? "Consulta" : "Cliente")))
+const clientes = computed(() => currentUser.value?.clientes || [])
+const clienteId = getClienteId()
+
+// Recarrega a página: nenhuma tela pode continuar com dados do cliente anterior.
+const trocarCliente = (id) => {
+  if (id === clienteId) return
+  setClienteId(id)
+  window.location.assign("/app")
+}
 const defaultAvatar = "https://cdn.quasar.dev/img/boy-avatar.png"
 
 const allSections = [
@@ -615,6 +631,11 @@ const redirectToLogin = () => router.push("/login")
 .app-toolbar {
   min-height: 56px !important;
   padding: 0 16px;
+}
+
+.cliente-select {
+  width: min(240px, 45vw);
+  margin-left: 12px;
 }
 
 .menu-toggle {

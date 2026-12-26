@@ -398,6 +398,7 @@ import { useQuasar } from 'quasar'
 import { useStore } from 'src/stores/store'
 import { api } from 'src/boot/axios'
 import { getAccessToken } from 'src/services/tokenService'
+import { cabecalhoCliente } from 'src/services/clienteService'
 import ChatChart from 'src/components/ChatChart.vue'
 import ChatTable from 'src/components/ChatTable.vue'
 import {
@@ -890,7 +891,7 @@ const sendMessage = async () => {
       if (artifactRefs.length) body.artifacts = artifactRefs.map(artifact => ({ artifact_id: artifact.artifact_id }))
       return fetch(`${API_BASE}/sellerbot-ai/chat/stream/`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...cabecalhoCliente() },
         body: JSON.stringify(body),
         signal: streamController.signal,
       })

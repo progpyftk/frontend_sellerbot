@@ -8,6 +8,8 @@ import {
   setAccessToken, setRefreshToken, clearTokens
 } from "src/services/tokenService";
 
+import { conferirCliente } from "src/services/clienteService";
+
 export const useStore = defineStore("main", {
   state: () => ({
     authToken: getAccessToken() || "",
@@ -32,6 +34,7 @@ export const useStore = defineStore("main", {
 
       if (userData) {
         this.currentUser = userData;
+        conferirCliente(userData);
         localStorage.setItem("currentUser", JSON.stringify(this.currentUser));
       } else {
         this.fetchCurrentUser();
@@ -57,6 +60,8 @@ export const useStore = defineStore("main", {
         if (!this.isAuthenticated) return;
         this.currentUser = data;
         localStorage.setItem("currentUser", JSON.stringify(data));
+        // O cliente aberto saiu da lista deste login: recarrega para não deixar dados dele na tela.
+        if (conferirCliente(data)) window.location.reload();
       } catch (error) {
         console.error("Erro ao atualizar a sessão:", error);
       }
@@ -66,6 +71,7 @@ export const useStore = defineStore("main", {
       try {
         const response = await api.get("/users/me/");
         this.currentUser = response.data;
+        conferirCliente(response.data);
         localStorage.setItem("currentUser", JSON.stringify(this.currentUser));
       } catch (error) {
         console.error("Erro ao buscar o usuário atual:", error);

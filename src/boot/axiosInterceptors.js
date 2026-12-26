@@ -1,5 +1,6 @@
 // src/boot/axiosInterceptors.js
 import { getAccessToken, getRefreshToken, setAccessToken, clearTokens } from "src/services/tokenService";
+import { cabecalhoCliente } from "src/services/clienteService";
 import { useStore } from "src/stores/store";
 import { Notify } from "quasar";
 import { api } from "./axios";
@@ -35,6 +36,7 @@ export const setupInterceptors = (store) => {
         // O segredo do Axios moderno: usar o método .set()
         config.headers.set('Authorization', `Bearer ${token}`);
       }
+      for (const [nome, valor] of Object.entries(cabecalhoCliente())) config.headers.set(nome, valor);
       return config;
     },
     (error) => Promise.reject(error)
