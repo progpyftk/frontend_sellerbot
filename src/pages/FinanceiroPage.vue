@@ -34,7 +34,7 @@
           @update:model-value="irPara"
         >
           <q-tab
-            v-for="item in ABAS_FINANCEIRO"
+            v-for="item in abas"
             :key="item.id"
             :name="item.id"
             :icon="item.icone"
@@ -169,7 +169,9 @@ import DreGerencial from 'src/components/financeiro/gerencial/DreGerencial.vue'
 import SbCard from 'src/components/common/SbCard.vue'
 import SbEmptyState from 'src/components/common/SbEmptyState.vue'
 import SbPageHeader from 'src/components/common/SbPageHeader.vue'
-import { ABAS_FINANCEIRO, ABA_PADRAO, abaValida } from 'src/utils/financeiro'
+import { ABAS_FINANCEIRO, ABA_PADRAO, abaValida, abasVisiveis } from 'src/utils/financeiro'
+import { emVisaoGlobal } from 'src/services/clienteService'
+import { useStore } from 'src/stores/store'
 import { somenteRecorte } from 'src/utils/urlDoRecorte'
 
 const route = useRoute()
@@ -187,22 +189,25 @@ const MODOS_DEMONSTRATIVO = [
 const modoDre = ref('gerencial')
 const modoDfc = ref('gerencial')
 
-const aba = computed(() => abaValida(route.params.aba) || ABA_PADRAO)
+const abas = abasVisiveis(emVisaoGlobal(useStore().currentUser))
+const abaVisivel = (id) => abas.some((item) => item.id === abaValida(id))
+const abaPadrao = abaVisivel(ABA_PADRAO) ? ABA_PADRAO : abas[0].id
+const aba = computed(() => (abaVisivel(route.params.aba) ? abaValida(route.params.aba) : abaPadrao))
 const abasPendentes = computed(() => ABAS_FINANCEIRO.filter((item) => !item.disponivel))
 
 // Aba desconhecida na URL (link antigo, digitação) não deixa a tela vazia: volta para a padrão.
 watch(
   () => route.params.aba,
   (valor) => {
-    if (abaValida(valor) === null) {
-      router.replace({ name: 'financeiro', params: { aba: ABA_PADRAO } })
+    if (!abaVisivel(valor)) {
+      router.replace({ name: 'financeiro', params: { aba: abaPadrao } })
     }
   },
   { immediate: true },
 )
 
 function irPara(id) {
-  const alvo = abaValida(id) || ABA_PADRAO
+  const alvo = abaVisivel(id) ? abaValida(id) : abaPadrao
   if (alvo !== aba.value) {
     // A troca de aba **preserva o recorte** (empresa/competência) e **descarta a visão** (ordem e
     // busca): a coluna ordenada de uma aba não existe na outra, e o recorte atravessar é o que o

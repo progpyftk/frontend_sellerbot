@@ -6,6 +6,7 @@ import {
   abaPorId,
   abaValida,
   abasDisponiveis,
+  abasVisiveis,
 } from 'src/utils/financeiro'
 
 describe('ABAS_FINANCEIRO', () => {
@@ -67,5 +68,12 @@ describe('abaPorId', () => {
       endpoint: '/api/financeiro/contabil/balanco/',
     })
     expect(abaPorId('nao-existe')).toBeNull()
+  })
+})
+
+describe('abasVisiveis', () => {
+  it('na visão de todos os clientes não há caixa, DRE nem DFC', () => {
+    expect(abasVisiveis(true).map((aba) => aba.id)).toEqual(['marketplace', 'margem'])
+    expect(abasVisiveis(false)).toBe(ABAS_FINANCEIRO)
   })
 })

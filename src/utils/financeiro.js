@@ -154,6 +154,12 @@ export function abaValida(id) {
   return ABAS_FINANCEIRO.some((aba) => aba.id === alvo) ? alvo : null;
 }
 
+/** Em "Todos os clientes" ficam só as abas de venda e margem; caixa, DRE, DFC e o resto são de cada cliente (ACS-3). */
+const ABAS_DA_VISAO_GLOBAL = ['marketplace', 'margem'];
+export function abasVisiveis(global) {
+  return global ? ABAS_FINANCEIRO.filter((aba) => ABAS_DA_VISAO_GLOBAL.includes(aba.id)) : ABAS_FINANCEIRO;
+}
+
 /** As abas que já têm tela nesta onda (as demais mostram o que as preenche). */
 export function abasDisponiveis() {
   return ABAS_FINANCEIRO.filter((aba) => aba.disponivel).map((aba) => aba.id);
