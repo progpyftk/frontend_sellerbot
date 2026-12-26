@@ -55,16 +55,16 @@ const goToAccounts = () => {
 onMounted(async () => {
   const params = new URLSearchParams(window.location.search)
   const code  = params.get('code')
-  const cnpj  = params.get('state')   // state = CNPJ, enviado na URL de autorização
+  const state = params.get('state')   // assinado pelo servidor, só vale para este login
 
-  if (!code || !cnpj) {
+  if (!code || !state) {
     status.value = 'error'
     errorMessage.value = 'Parâmetros inválidos retornados pelo Tiny. Tente novamente.'
     return
   }
 
   try {
-    const { data } = await api.post('/api/erps/tiny/callback/', { code, state: cnpj })
+    const { data } = await api.post('/api/erps/tiny/callback/', { code, state })
 
     if (data.success) {
       status.value = 'success'

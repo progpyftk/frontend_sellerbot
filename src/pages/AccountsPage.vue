@@ -635,7 +635,8 @@
           <q-input v-model="tinyForm.client_id" label="Client ID" outlined dense
             :rules="[val => !!val || 'Obrigatório']" />
           <q-input v-model="tinyForm.client_secret" label="Client Secret" outlined dense type="password"
-            :rules="[val => !!val || 'Obrigatório']" />
+            :hint="tinySecretSalvo ? 'Já salvo. Deixe em branco para manter.' : undefined"
+            :rules="[val => !!val || tinySecretSalvo || 'Obrigatório']" />
           <q-input :model-value="TINY_REDIRECT_URI" label="URL de Redirecionamento" outlined dense readonly
             hint="Use exatamente esta URL" />
 
@@ -1160,6 +1161,10 @@ const deleteTiktokAccount = async () => {
 
 // ==================== Tiny ====================
 
+// O servidor não devolve o segredo; ele só pode ficar em branco enquanto o Client ID for o mesmo.
+const tinySecretSalvo = computed(() =>
+  !!tinyForm.value.saved_client_id && tinyForm.value.client_id === tinyForm.value.saved_client_id)
+
 const openTinySetup = async (account) => {
   if (!account.cnpj) {
     $q.notify({ message: 'Informe o CNPJ primeiro.', color: 'warning', position: 'top' })
@@ -1174,6 +1179,7 @@ const openTinySetup = async (account) => {
     cnpj: account.cnpj,
     client_id: '',
     client_secret: '',
+    saved_client_id: '',
     is_connected: false,
     fiscal_sync_enabled: false,
     fiscal_sync: null,
@@ -1184,7 +1190,7 @@ const openTinySetup = async (account) => {
   try {
     const { data } = await api.get('/api/erps/tiny/status/', { params: { cnpj: account.cnpj } })
     if (data.client_id)     tinyForm.value.client_id     = data.client_id
-    if (data.client_secret) tinyForm.value.client_secret = data.client_secret
+    if (data.has_client_secret) tinyForm.value.saved_client_id = data.client_id
     tinyForm.value.is_connected = !!data.is_connected
     tinyForm.value.fiscal_sync = data.fiscal_sync || null
     tinyForm.value.fiscal_sync_enabled = !!data.fiscal_sync?.enabled
@@ -1262,7 +1268,7 @@ const saveFiscalInvoiceSync = async (account, enabled, marketplace) => {
 }
 
 const submitTinySetup = async () => {
-  if (!tinyForm.value.client_id || !tinyForm.value.client_secret) {
+  if (!tinyForm.value.client_id || (!tinyForm.value.client_secret && !tinySecretSalvo.value)) {
     $q.notify({ message: 'Preencha Client ID e Client Secret.', color: 'warning', position: 'top' })
     return
   }
@@ -1278,7 +1284,7 @@ const submitTinySetup = async () => {
     window.location.href = data.auth_url
   } catch (error) {
     console.error('Erro ao configurar Tiny:', error)
-    $q.notify({ message: 'Erro ao configurar Tiny.', color: 'negative', position: 'top' })
+    $q.notify({ message: error.response?.data?.error || 'Erro ao configurar Tiny.', color: 'negative', position: 'top' })
   } finally {
     tinyConnecting.value = false
   }
