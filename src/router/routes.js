@@ -183,6 +183,11 @@ const routes = [
         component: () => import('pages/ItemAnalyticsPage.vue')
       },
       {
+        path: 'acessos',
+        name: 'acessos',
+        component: () => import('pages/AcessosPage.vue')
+      },
+      {
         path: 'settings',
         name: 'user-config',
         component: () => import('pages/UserConfigPage.vue')

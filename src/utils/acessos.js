@@ -21,8 +21,11 @@ export const AREA_POR_ROTA = {
 }
 /** Telas do próprio login, sempre abertas. */
 export const ROTAS_LIVRES = ['user-config']
+/** Só para dev, master e o login principal do cliente. */
+export const ROTAS_DE_GESTAO = ['acessos']
 
 export function podeAbrir(user, rota) {
+  if (ROTAS_DE_GESTAO.includes(rota)) return !!user?.gerencia_acessos
   if (!user?.areas || ROTAS_LIVRES.includes(rota)) return true
   return ['consulta', 'edicao'].includes(user.areas[AREA_POR_ROTA[rota]])
 }

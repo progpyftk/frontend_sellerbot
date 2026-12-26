@@ -33,7 +33,7 @@ export function apiError(error, fallback) {
   const data = error?.response?.data
   if (!data || typeof data !== 'object') return fallback
   const detail = data.detail || data.error || Object.values(data).flat()[0]
-  return typeof detail === 'string' ? detail : fallback
+  return Array.isArray(detail) && typeof detail[0] === 'string' ? detail[0] : typeof detail === 'string' ? detail : fallback
 }
 
 // O prazo é uma data comercial em São Paulo, independente do fuso do dispositivo.

@@ -46,7 +46,7 @@ export async function authGuard(to, from, next, store) {
   // Sessão salva: confere no servidor uma vez por carga. Só espera se ela ainda não conhece as áreas.
   else if (to.name !== PUBLIC_LANDING_ROUTE && isLoggedIn && !store.sessionChecked) {
     const refresh = store.refreshSession();
-    if (store.currentUser.areas === undefined) await refresh;
+    if (store.currentUser.areas === undefined || store.currentUser.gerencia_acessos === undefined) await refresh;
   }
 
   // Krivus CRM: apenas staff
