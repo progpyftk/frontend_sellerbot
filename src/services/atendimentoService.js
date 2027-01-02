@@ -12,3 +12,12 @@ export async function executar(item, acao, destino, signal) {
   if (acao === 'transferir') body.destino = destino
   return (await api.post(base + item.id + '/acoes/', body, { signal })).data
 }
+
+const central = '/api/atendimento/'
+export const empresas = async signal => (await api.get('/users/atendimento/empresas/', { signal })).data
+export const comercial = async (params, signal) => (await api.get(central + 'comercial/', { params, signal })).data
+export const canais = async signal => (await api.get(central + 'canais/', { signal })).data
+export const agente = async signal => (await api.get(central + 'agente/', { signal })).data
+export const salvarAgente = async (dados, signal) => (await api.put(central + 'agente/', dados, { signal })).data
+export const vender = async (item, dados, signal) =>
+  (await api.post(base + item.id + '/comercial/', { ...dados, versao: item.versao }, { signal })).data

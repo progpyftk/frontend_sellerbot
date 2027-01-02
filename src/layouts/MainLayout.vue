@@ -42,47 +42,74 @@
 
           <template v-for="section in menuSections" :key="section.title">
 
-            <!-- Raiz que é o próprio destino (FINT-19): a seção leva à tela, não abre submenu.
-                 Sem chevron porque não há o que expandir. -->
-            <router-link v-if="section.route" :to="{ name: section.route }" custom
-              v-slot="{ isActive, navigate }">
-              <button
-                :class="['nav-section', (isActive || section.route === route.meta?.menu) && 'nav-section--active']"
-                @click="navigate">
-                <span class="nav-section-icon">
+            <template v-if="section.route === 'atendimento'">
+              <button class="nav-section" :class="{ 'nav-section--open': aberto }"
+                :aria-expanded="aberto" @click="aberto = !aberto">
+                <span class="nav-section-icon"><q-icon name="forum" size="13px" /></span>
+                <span class="nav-section-label">Atendimento</span>
+                <span class="fila" v-if="resumo && !erro">{{ resumo.totais.pendentes }}</span>
+                <q-icon name="expand_more" class="nav-chevron" :class="{ 'nav-chevron--open': aberto }" />
+              </button>
+              <div v-if="aberto" class="nav-children nav-children--open empresas">
+                <button v-if="erro" class="nav-item" @click="atualizar">Atualizar empresas</button>
+                <button v-if="resumo?.geral" class="nav-item"
+                  :class="{ 'nav-item--active': naCentral && global }" @click="acessar(TODOS)">
+                  <q-icon name="space_dashboard" /> Visão geral
+                </button>
+                <button v-for="e in resumo?.results" :key="e.id" class="nav-item"
+                  :class="{ 'nav-item--active': naCentral && atual?.id === e.id && !config }"
+                  @click="acessar(e.id)">
+                  <q-icon name="storefront" /><span>{{ e.nome }}</span>
+                  <span class="fila" v-if="!erro">{{ e.pendentes }}</span>
+                </button>
+                <button v-if="atual" class="nav-item" :class="{ 'nav-item--active': naCentral && config }"
+                  @click="acessar(atual.id, 'configuracoes')"><q-icon name="settings" /> Configurações</button>
+                <small v-if="resumo && !resumo.results.length">Sem empresa liberada</small>
+              </div>
+            </template>
+            <template v-else>
+              <!-- Raiz que é o próprio destino (FINT-19): a seção leva à tela, não abre submenu.
+                   Sem chevron porque não há o que expandir. -->
+              <router-link v-if="section.route" :to="{ name: section.route }" custom
+                v-slot="{ isActive, navigate }">
+                <button
+                  :class="['nav-section', (isActive || section.route === route.meta?.menu) && 'nav-section--active']"
+                  @click="navigate">
+                  <span class="nav-section-icon">
+                    <q-icon :name="section.sectionIcon || 'circle'" size="11px" />
+                  </span>
+                  <span class="nav-section-label">{{ section.title }}</span>
+                </button>
+              </router-link>
+
+              <!-- Section header -->
+              <button v-else :class="['nav-section', expandedSections.includes(section.title) && 'nav-section--open']"
+                @click="toggleSection(section.title)">
+                <span v-if="section.ml" class="mkt-badge mkt-badge--ml">ML</span>
+                <span v-else-if="section.shopee" class="mkt-badge mkt-badge--shopee">SHOPEE</span>
+                <span v-else-if="section.tiktokshop" class="mkt-badge mkt-badge--tiktokshop">TIKTOK</span>
+                <span v-else class="nav-section-icon">
                   <q-icon :name="section.sectionIcon || 'circle'" size="11px" />
                 </span>
                 <span class="nav-section-label">{{ section.title }}</span>
+                <q-icon name="expand_more" size="14px"
+                  :class="['nav-chevron', expandedSections.includes(section.title) && 'nav-chevron--open']" />
               </button>
-            </router-link>
 
-            <!-- Section header -->
-            <button v-else :class="['nav-section', expandedSections.includes(section.title) && 'nav-section--open']"
-              @click="toggleSection(section.title)">
-              <span v-if="section.ml" class="mkt-badge mkt-badge--ml">ML</span>
-              <span v-else-if="section.shopee" class="mkt-badge mkt-badge--shopee">SHOPEE</span>
-              <span v-else-if="section.tiktokshop" class="mkt-badge mkt-badge--tiktokshop">TIKTOK</span>
-              <span v-else class="nav-section-icon">
-                <q-icon :name="section.sectionIcon || 'circle'" size="11px" />
-              </span>
-              <span class="nav-section-label">{{ section.title }}</span>
-              <q-icon name="expand_more" size="14px"
-                :class="['nav-chevron', expandedSections.includes(section.title) && 'nav-chevron--open']" />
-            </button>
-
-            <!-- Itens aninhados -->
-            <div v-if="!section.route" class="nav-children" :class="expandedSections.includes(section.title) && 'nav-children--open'">
-              <router-link v-for="item in section.items" :key="item.route" :to="{ name: item.route }" custom
-                v-slot="{ isActive, navigate }">
-                <button :class="['nav-item', (isActive || item.route === route.meta?.menu) && 'nav-item--active']" @click="navigate">
-                  <span class="nav-icon-wrap">
-                    <q-icon :name="item.icon" size="15px" />
-                  </span>
-                  <span class="nav-label">{{ item.label }}</span>
-                  <span v-if="item.badge" class="nav-badge">{{ item.badge }}</span>
-                </button>
-              </router-link>
-            </div>
+              <!-- Itens aninhados -->
+              <div v-if="!section.route" class="nav-children" :class="expandedSections.includes(section.title) && 'nav-children--open'">
+                <router-link v-for="item in section.items" :key="item.route" :to="{ name: item.route }" custom
+                  v-slot="{ isActive, navigate }">
+                  <button :class="['nav-item', (isActive || item.route === route.meta?.menu) && 'nav-item--active']" @click="navigate">
+                    <span class="nav-icon-wrap">
+                      <q-icon :name="item.icon" size="15px" />
+                    </span>
+                    <span class="nav-label">{{ item.label }}</span>
+                    <span v-if="item.badge" class="nav-badge">{{ item.badge }}</span>
+                  </button>
+                </router-link>
+              </div>
+            </template>
           </template>
         </nav>
       </q-scroll-area>
@@ -109,7 +136,7 @@
     <q-header class="app-header">
       <q-toolbar class="app-toolbar">
 
-        <button class="menu-toggle" @click="drawer = !drawer">
+        <button class="menu-toggle" aria-label="Menu lateral" @click="drawer = !drawer">
           <q-icon name="menu" size="20px" />
         </button>
 
@@ -171,10 +198,11 @@
 </template>
 
 <script setup>
-import { ref, computed } from "vue"
+import { ref, computed, provide } from "vue"
 import { useStore } from "src/stores/store"
 import { useRoute, useRouter } from "vue-router"
 import { useQuasar } from "quasar"
+import { centralKey, useCentral } from "src/components/atendimento/useCentral"
 import FeedbackFAB from "src/components/common/FeedbackFAB.vue"
 import { filtrarMenu, podeAbrir } from "src/utils/acessos"
 import { TODOS, getClienteId, podeVerTodos, setClienteId } from "src/services/clienteService"
@@ -194,12 +222,24 @@ const clientes = computed(() => {
 const clienteId = getClienteId() ?? TODOS
 
 // Recarrega a página: nenhuma tela pode continuar com dados do cliente anterior.
-const trocarCliente = (id) => {
+const trocarCliente = (id, destino) => {
   if (id === clienteId) return
   window.dispatchEvent(new Event("sellerbot:trocar-cliente"))
   setClienteId(id)
-  window.location.assign(route.name === "atendimento" ? "/app/atendimento" : "/app")
+  window.location.assign(destino || (route.name === "atendimento" ? "/app/atendimento" : "/app"))
 }
+const aberto = ref(true)
+const naCentral = computed(() => route.name === "atendimento")
+const config = computed(() => route.query.aba === "configuracoes")
+function acessar(id, aba) {
+  const to = { name: "atendimento", query: aba ? { aba } : {} }
+  if (!$q.screen.gt.sm) drawer.value = false
+  if (currentUser.value?.nivel && id !== clienteId) trocarCliente(id, router.resolve(to).href)
+  else router.push(to)
+}
+const central = useCentral(currentUser, acessar)
+provide(centralKey, central)
+const { resumo, atual, global, atualizar, erro } = central
 const defaultAvatar = computed(() => route.name === "atendimento"
   ? "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#e6eff5"/><circle cx="16" cy="12" r="6" fill="#385977"/><path d="M4 31a12 11 0 0 1 24 0" fill="#385977"/></svg>')
   : "https://cdn.quasar.dev/img/boy-avatar.png")
@@ -478,6 +518,12 @@ const redirectToLogin = () => router.push("/login")
   max-height: 600px;
   opacity: 1;
 }
+
+.nav-children.empresas { max-height: none; }
+.empresas .nav-item { font-size: 13px; font-weight: 650; color: #36526a; gap: 8px; overflow-wrap: anywhere; }
+.empresas .nav-item--active { color: #991849; }
+.empresas .nav-item i { font-size: 17px; }
+.fila { background: #f9e4ed; color: #921443; font-size: 11px; font-weight: 800; border-radius: 15px; min-width: 21px; padding: 1px 6px; text-align: center; margin-left: auto; }
 
 /* Nav item */
 .nav-item {

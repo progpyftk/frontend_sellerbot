@@ -1,207 +1,104 @@
 <template>
-  <main class="inbox" :class="{ selected: selecionada }" @keydown.esc="voltar">
-    <header class="top">
-      <h1>Atendimento</h1>
-      <span class="mode"><q-icon name="science" /> Simulação</span>
-      <span class="grow" />
-      <small v-if="!falha" class="sync">Atualização automática</small>
-      <button class="icon" aria-label="Atualizar caixa" :disabled="ocupada || carregando" @click="sincronizar()">
-        <q-icon name="refresh" :class="{ spin: carregando }" />
-      </button>
+  <main class="central">
+    <header>
+      <div class="head">
+        <h1>{{ global ? 'Visão geral' : atual?.nome || 'Atendimento' }}</h1>
+        <span class="mode"><q-icon name="science" /> Simulação</span>
+        <button aria-label="Atualizar caixa" @click="recarregar"><q-icon name="refresh" /></button>
+      </div>
+      <nav v-if="atual" aria-label="Seções da empresa">
+        <router-link v-for="(label, key) in abas" :key="key" :class="{ ativa: aba === key }"
+          :to="{ name: 'atendimento', query: { aba: key } }">{{ label }}</router-link>
+      </nav>
     </header>
-    <div v-if="falha" class="alert" role="alert">
-      <q-icon name="wifi_off" /> {{ falha }}
-      <button v-if="!indisponivel" @click="sincronizar()">Tentar de novo</button>
+    <div v-if="erro || semConfirmacao" class="warning" role="alert">Não foi possível atualizar o acesso às empresas.
+      <button @click="atualizar">Tentar novamente</button>
     </div>
-    <div v-if="!indisponivel" class="workspace">
-      <aside aria-label="Caixa de entrada">
-        <div class="filters" :inert="ocupada || undefined">
-          <div class="heading"><h2>Mensagens privadas</h2><span class="count">{{ total }}</span></div>
-          <label class="search">
-            <q-icon name="search" size="19px" />
-            <input v-model="filtros.busca" type="search" aria-label="Buscar contato" placeholder="Buscar contato" />
-          </label>
-          <div class="networks" role="group" aria-label="Canal">
-            <button v-for="(label, value) in redes" :key="value" :aria-pressed="filtros.rede === value"
-              @click="filtros.rede = value">
-              <q-icon v-if="value" :name="'mdi-' + value" :class="value" />{{ label }}
-            </button>
-          </div>
-          <div class="selects">
-            <select v-model="filtros.estado" aria-label="Estado">
-              <option value="">Todos os estados</option>
-              <option v-for="(label, value) in estados" :key="value" :value="value">{{ label }}</option>
-            </select>
-            <select v-model="filtros.responsavel" aria-label="Responsável">
-              <option value="">Toda a equipe</option>
-              <option value="minhas">Minhas</option>
-              <option value="livres">Sem responsável</option>
-            </select>
-          </div>
-        </div>
-        <div class="rows" ref="lista">
-          <button v-for="row in linhas" :key="row.id" :data-id="row.id" class="thread"
-            :aria-current="row.id === selecionada" :disabled="ocupada" @click="selecionar(row.id)">
-            <span class="avatar" :class="row.rede">{{ iniciais(row.remetente) }}
-              <q-icon :name="'mdi-' + row.rede" />
-            </span>
-            <span class="summary">
-              <span class="line"><b>{{ row.remetente }}</b><time>{{ hora(row.atualizada) }}</time></span>
-              <span class="account">{{ redes[row.rede] }} · {{ row.conta }}</span>
-              <span class="preview">{{ previa(row) }}</span>
-              <span class="line tags">
-                <span class="status" :class="row.estado">{{ estados[row.estado] }}</span>
-                <q-icon v-if="row.revisao" name="report_problem" color="warning" aria-label="Revisão necessária" />
-                <small>{{ row.minha ? 'Você' : row.responsavel?.nome }}</small>
-              </span>
-            </span>
-          </button>
-          <div v-if="!linhas.length" class="empty" role="status">
-            <q-icon :name="carregando ? 'hourglass_empty' : 'search_off'" />
-            {{ carregando ? 'Carregando conversas…' : 'Nenhuma conversa encontrada' }}
-            <button v-if="temFiltro" class="link" @click="resetar">Limpar filtros</button>
-          </div>
-          <button v-if="cursor" class="more" :disabled="carregando" @click="sincronizar(true)">Carregar mais</button>
-        </div>
-      </aside>
-
-      <section class="detail" aria-label="Conversa privada" :aria-busy="ocupada">
-        <div v-if="!atual" class="empty placeholder">
-          <button v-if="selecionada" class="link" @click="voltar">Voltar à lista</button>
-          <div class="illustration" aria-hidden="true"><q-icon name="forum" /><q-icon name="lock" /></div>
-          <h2>{{ selecionada ? 'Abrindo conversa…' : 'Selecione uma conversa' }}</h2>
-          <span v-if="!selecionada">Confira o histórico e assuma o atendimento.</span>
-        </div>
-        <template v-else>
-          <header class="identity">
-            <button class="icon back" @click="voltar" aria-label="Voltar à lista"><q-icon name="arrow_back" /></button>
-            <div class="title">
-              <h2 ref="titulo" tabindex="-1">{{ atual.remetente }}</h2>
-              <span><q-icon :name="'mdi-' + atual.rede" :class="atual.rede" /> {{ redes[atual.rede] }} · {{ atual.conta }} · Privada</span>
-            </div>
-            <button v-if="pode('assumir')" class="main-action" :disabled="travado" @click="agir('assumir')">
-              <q-icon name="person_add_alt" /> Assumir
-            </button>
-            <button v-if="pode('reabrir')" class="main-action" :disabled="travado" @click="agir('reabrir')">Reabrir</button>
-            <button v-if="pode('resolver')" class="main-action" :disabled="travado" @click="agir('resolver')">
-              <q-icon name="done" /> Resolver
-            </button>
-          </header>
-          <div class="assignment">
-            <span class="status" :class="atual.estado">{{ estados[atual.estado] }}</span>
-            <span class="operator"><q-icon name="person_outline" />
-              {{ atual.minha ? 'Você' : atual.responsavel?.nome || 'Sem responsável' }}
-            </span>
-            <span class="grow" />
-            <button v-if="pode('aguardar')" :disabled="travado" @click="agir('aguardar')">Aguardar cliente</button>
-            <button v-if="pode('retomar')" :disabled="travado" @click="agir('retomar')">Retomar</button>
-            <button v-if="pode('transferir') && atual.destinos.length" :disabled="travado" @click="abrirTransferencia">
-              <q-icon name="swap_horiz" /> Transferir
-            </button>
-          </div>
-          <div v-if="aviso" class="alert" role="status">{{ aviso }}</div>
-          <div class="history" ref="historico" tabindex="0" aria-label="Histórico">
-            <button v-if="atual.cursor" class="more" @click="anteriores">Mensagens anteriores</button>
-            <div v-if="!atual.mensagens.length" class="empty">Ainda não há mensagens.</div>
-            <template v-for="(msg, i) in atual.mensagens" :key="msg.id">
-              <div v-if="data(msg.instante) !== data(atual.mensagens[i-1]?.instante)" class="day">{{ data(msg.instante) }}</div>
-              <article class="bubble" :class="{ outgoing: saida(msg) }">
-                <strong v-if="saida(msg)">{{ msg.tipo === 'own' ? 'Equipe · SellerBot' : 'Resposta externa' }}</strong>
-                <div v-if="msg.tipo === 'unsupported' || msg.tipo === 'external_media'" class="media">
-                  <q-icon name="headset" /> Mídia sem suporte · revisão necessária
-                </div>
-                <div v-else>{{ msg.texto }}</div>
-                <footer>
-                  <span v-if="msg.processamento === 'pending' || msg.processamento === 'processing'">Processando</span>
-                  <span v-if="msg.entrega">{{ recibos[msg.entrega] }}</span>
-                  <time :datetime="msg.instante">{{ hora(msg.instante) }}</time>
-                </footer>
-              </article>
-            </template>
-          </div>
-          <div class="editor">
-            <div v-if="atual.bloqueio || desatualizado" class="notice" role="status">
-              <q-icon name="info_outline" />{{ atual.bloqueio || 'A conversa mudou. Revise seu rascunho.' }}
-            </div>
-            <textarea v-model="rascunho" :disabled="travado || !!atual.bloqueio" rows="2" aria-label="Rascunho"
-              placeholder="Escreva um rascunho…" />
-            <small><q-icon name="lock_outline" /> Só nesta aba · Envio desativado na simulação</small>
-          </div>
-        </template>
-      </section>
-    </div>
-    <q-dialog v-model="transferir">
-      <q-card v-if="atual" class="q-pa-lg" style="width: 360px; max-width: 92vw">
-        <h2>Transferir conversa</h2>
-        <p class="q-mt-sm">{{ atual.remetente }} · {{ redes[atual.rede] }} · {{ atual.conta }}</p>
-        <q-select outlined dense v-model="destino" label="Novo responsável" option-label="nome" option-value="id"
-          emit-value map-options :options="atual.destinos" />
-        <div class="row justify-end q-gutter-sm q-mt-md">
-          <q-btn flat no-caps label="Cancelar" v-close-popup />
-          <q-btn unelevated color="primary" no-caps label="Confirmar transferência" :disable="!destino || travado"
-            @click="confirmarTransferencia" />
-        </div>
-      </q-card>
-    </q-dialog>
+    <IndicadoresCentral v-if="global" :dados="resumo" geral />
+    <template v-else-if="atual">
+      <CaixaPrivada ref="caixa" v-show="aba === 'conversas'" :key="atual.id" />
+      <RegistrosEmpresa v-if="aba !== 'conversas'" :aba="aba" :contas="contas" :pausado="semConfirmacao || erro" :key="atual.id + aba" ref="registros"
+        @conversa="abrir" />
+    </template>
+    <section v-else-if="resumo" class="empty">
+      <h2>Atendimento indisponível nesta empresa</h2>
+      <button v-for="e in resumo.results" :key="e.id" @click="acessar(e.id)">{{ e.nome }} · {{ e.pendentes }}</button>
+    </section>
+    <div v-else-if="!erro" role="status">Carregando empresas…</div>
   </main>
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
-import { useCaixa } from 'src/components/atendimento/useCaixa'
+import { computed, inject, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { canais } from 'src/services/atendimentoService'
+import CaixaPrivada from 'src/components/atendimento/CaixaPrivada.vue'
+import IndicadoresCentral from 'src/components/atendimento/IndicadoresCentral.vue'
+import RegistrosEmpresa from 'src/components/atendimento/RegistrosEmpresa.vue'
+import { centralKey } from 'src/components/atendimento/useCentral'
 
-const { filtros, linhas, total, cursor, atual, selecionada, carregando, ocupada, travado, falha, aviso, indisponivel,
-  rascunho, desatualizado, abrir, fechar, sincronizar, agir } = useCaixa()
-
-const redes = { '': 'Todos', whatsapp: 'WhatsApp', instagram: 'Instagram' }
-const estados = { nova: 'Nova', atendimento: 'Em atendimento', aguardando: 'Aguardando cliente', resolvida: 'Resolvida' }
-const recibos = { sent: 'Enviada', delivered: 'Entregue', read: 'Lida', failed: 'Falha na entrega' }
-const pode = acao => atual.value?.acoes.includes(acao)
-const temFiltro = computed(() => Object.values(filtros).some(Boolean))
-const resetar = () => Object.keys(filtros).forEach(key => { filtros[key] = '' })
-const saida = m => ['external', 'own', 'external_media'].includes(m.tipo)
-const iniciais = nome => nome.trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase()
-const previa = row => row.previa || (row.tipo ? 'Mídia sem suporte' : 'Sem mensagens')
-const hora = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-const data = iso => iso && new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
-const titulo = ref(null)
-const historico = ref(null)
-const lista = ref(null)
-const transferir = ref(false)
-const destino = ref(null)
-
-function abrirTransferencia() {
-  destino.value = null
-  transferir.value = true
-}
-function confirmarTransferencia() {
-  transferir.value = false
-  agir('transferir', destino.value)
-}
-watch(() => [atual.value?.id, atual.value?.versao].join('/'), () => { transferir.value = false })
-
-async function selecionar(id) {
-  await abrir(id)
-  await nextTick()
-  if (selecionada.value === id) {
-    titulo.value?.focus({ preventScroll: true })
-    if (historico.value) historico.value.scrollTop = historico.value.scrollHeight
+const route = useRoute()
+const router = useRouter()
+const { atual, resumo, global, acessar, atualizar, erro } = inject(centralKey)
+const contas = ref()
+const semConfirmacao = ref(false)
+watch(resumo, async (_, anterior, cancelar) => {
+  const id = atual.value?.id
+  if (contas.value?.empresa !== id) contas.value = undefined
+  if (!id) return
+  const req = new AbortController()
+  cancelar(() => req.abort())
+  try {
+    const data = await canais(req.signal)
+    if (req.signal.aborted) return
+    contas.value = data.empresa === id ? data : undefined
+    semConfirmacao.value = false
+  } catch (e) {
+    if (req.signal.aborted) return
+    if ([401, 403, 404].includes(e.response?.status)) contas.value = undefined
+    semConfirmacao.value = true
   }
+}, { immediate: true })
+const caixa = ref()
+const registros = ref()
+const abas = computed(() => ({
+  conversas: 'Conversas', pedidos: 'Pedidos', oportunidades: 'Oportunidades', clientes: 'Clientes',
+  indicadores: 'Indicadores', ...(contas.value?.gerencia ? { agente: 'Agente IA' } : {}), configuracoes: 'Configurações',
+}))
+const aba = computed(() => Object.hasOwn(abas.value, route.query.aba) ? route.query.aba : 'conversas')
+function recarregar() {
+  atualizar()
+  caixa.value?.sincronizar()
+  registros.value?.recarregar()
 }
-async function anteriores() {
-  const el = historico.value
-  const h = el.scrollHeight
-  await abrir(atual.value.id, true)
+async function abrir(id) {
+  await router.push({ name: 'atendimento' })
   await nextTick()
-  el.scrollTop += el.scrollHeight - h
-}
-async function voltar() {
-  if (ocupada.value || transferir.value) return
-  const id = selecionada.value
-  fechar()
-  await nextTick()
-  lista.value?.querySelector('[data-id="' + id + '"]')?.focus({ preventScroll: true })
+  await caixa.value?.selecionar(id)
 }
 </script>
 
-<style lang="scss" scoped src="../components/atendimento/caixa.scss"></style>
+<style lang="scss" scoped>
+@import 'src/css/tokens.scss';
+.central {
+  display: flex; flex-direction: column; gap: 14px; padding: 16px 22px 20px;
+  height: calc(100dvh - #{$app-header-h}); color: #152d43;
+  font: 500 14px/1.45 $font-family;
+}
+.head, nav { display: flex; align-items: center; gap: 14px; }
+h1 { font: 800 25px/1.25 $font-family; letter-spacing: -.04em; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mode { display: flex; gap: 4px; align-items: center; border-radius: 20px; color: #415c73; background: #dce9f0; padding: 5px 10px; font-size: 11px; font-weight: 800; }
+button { font: inherit; cursor: pointer; color: #991849; background: white; padding: 6px 10px; border: 1px solid #cedee8; border-radius: 9px; }
+.head button { margin-left: auto; color: #36526a; padding: 4px 7px; font-size: 19px; }
+nav { overflow-x: auto; border-bottom: 1px solid #cedde6; gap: 22px; scrollbar-width: thin; }
+nav a { white-space: nowrap; color: #506678; text-decoration: none; font-size: 13px; font-weight: 700; padding: 11px 1px 9px; border-bottom: 3px solid transparent; }
+nav a:hover, nav .ativa { color: #991849; border-color: currentColor; }
+.warning { background: #fff5d9; padding: 7px 14px; color: #754406; }
+.empty h2 { font: 700 18px $font-family; }
+@media (max-width: 760px) {
+  .central { padding: 0; gap: 0; }
+  header { background: white; padding-top: 7px; }
+  nav, .head { padding-inline: 14px; gap: 15px; }
+  h1 { font-size: 19px; }
+}
+</style>

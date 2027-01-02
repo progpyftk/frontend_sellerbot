@@ -1,7 +1,7 @@
 // Uma instância por tela. Os rascunhos nunca vão para o armazenamento do navegador.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { getClienteId } from 'src/services/clienteService'
-import { listar, consultar, executar } from 'src/services/atendimentoService'
+import { listar, consultar, executar, vender } from 'src/services/atendimentoService'
 
 export const chave = item => [item.empresa, item.canal, item.superficie, item.id].join('/')
 
@@ -10,7 +10,7 @@ function operador() {
   catch { return null }
 }
 
-export function useCaixa() {
+export function useCaixa(aoAlterar, empresaEsperada) {
   const filtros = reactive({ busca: '', estado: '', rede: '', responsavel: '' })
   const linhas = ref([])
   const total = ref(0)
@@ -91,7 +91,7 @@ export function useCaixa() {
   }
 
   function aceitar(item) {
-    if (item.empresa !== empresa || item.id !== selecionada.value || item.superficie !== 'privada') {
+    if (item.empresa !== (empresa ?? empresaEsperada) || item.id !== selecionada.value || item.superficie !== 'privada') {
       invalidar()
       return
     }
@@ -164,7 +164,7 @@ export function useCaixa() {
         const canais = page?.canais
         page = await listar({ ...filtros, cursor: page?.cursor }, req.signal)
         if (req.signal.aborted || !ativa()) return
-        if ((cliente && page.empresa !== cliente) || (empresa && page.empresa !== empresa)) {
+        if ((empresaEsperada && page.empresa !== empresaEsperada) || (cliente && page.empresa !== cliente) || (empresa && page.empresa !== empresa)) {
           invalidar()
           return
         }
@@ -200,14 +200,17 @@ export function useCaixa() {
 
   async function agir(acao, destino) {
     const item = atual.value
-    if (!ativa() || !item?.acoes.includes(acao) || travado.value || !navigator.onLine) return
+    const venda = acao === 'venda'
+    if (!ativa() || !item || travado.value || !navigator.onLine) return
+    if (venda ? item.bloqueio || !item.minha : !item.acoes.includes(acao)) return
     consulta?.abort()
     detalhe?.abort()
     ocupada.value = true
     aviso.value = ''
     const req = comando = new AbortController()
     try {
-      const resposta = await executar(item, acao, destino, req.signal)
+      const resposta = venda ? await vender(item, destino, req.signal) : await executar(item, acao, destino, req.signal)
+      aoAlterar?.()
       if (!req.signal.aborted && ativa() && selecionada.value === item.id) aceitar(resposta)
     } catch (e) {
       if (req.signal.aborted || !ativa() || selecionada.value !== item.id) return
@@ -218,7 +221,8 @@ export function useCaixa() {
       } else if ([403, 404].includes(status)) {
         revalidando.value = true
         aviso.value = 'Ação indisponível. Confira suas permissões.'
-      } else erro(e)
+      } else if (status === 400) aviso.value = 'Confira o produto e o valor em reais.'
+      else erro(e)
     } finally {
       ocupada.value = false
       if (!req.signal.aborted && !falha.value) await sincronizar()
