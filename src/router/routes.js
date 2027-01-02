@@ -173,6 +173,11 @@ const routes = [
         component: () => import('pages/ItemDetailsPage.vue')
       },
       {
+        path: 'atendimento',
+        name: 'atendimento',
+        component: () => import('pages/AtendimentoPage.vue')
+      },
+      {
         path: 'sellerbot-ai',
         name: 'sellerbot-ai',
         component: () => import('pages/SellerBotAIPage.vue')

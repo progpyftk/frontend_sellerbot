@@ -1,0 +1,267 @@
+// Uma instância por tela. Os rascunhos nunca vão para o armazenamento do navegador.
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { getClienteId } from 'src/services/clienteService'
+import { listar, consultar, executar } from 'src/services/atendimentoService'
+
+export const chave = item => [item.empresa, item.canal, item.superficie, item.id].join('/')
+
+function operador() {
+  try { return JSON.parse(localStorage.getItem('currentUser'))?.id }
+  catch { return null }
+}
+
+export function useCaixa() {
+  const filtros = reactive({ busca: '', estado: '', rede: '', responsavel: '' })
+  const linhas = ref([])
+  const total = ref(0)
+  const cursor = ref(null)
+  const atual = ref(null)
+  const selecionada = ref(null)
+  const carregando = ref(false)
+  const ocupada = ref(false)
+  const revalidando = ref(false)
+  const falha = ref('')
+  const aviso = ref('')
+  const indisponivel = ref(false)
+  const rascunhos = reactive(new Map())
+  const cliente = getClienteId()
+  const login = operador()
+  let empresa = null
+  let consulta, detalhe, comando, atraso, intervalo
+  let encerrada = false
+  let paginas = 1
+  const travado = computed(() => ocupada.value || revalidando.value || !!falha.value)
+
+  const rascunho = computed({
+    get: () => atual.value ? rascunhos.get(chave(atual.value))?.texto || '' : '',
+    set(texto) {
+      const item = atual.value
+      if (!item || item.bloqueio || travado.value || !ativa()) return
+      const key = chave(item)
+      if (!texto) rascunhos.delete(key)
+      else rascunhos.set(key, { canal: item.canal, versao: item.versao, texto })
+    },
+  })
+  const desatualizado = computed(() => !!rascunho.value &&
+    rascunhos.get(chave(atual.value))?.versao !== atual.value.versao)
+
+  function fechar() {
+    detalhe?.abort()
+    detalhe = null
+    selecionada.value = atual.value = null
+    aviso.value = ''
+  }
+
+  function limpar() {
+    consulta?.abort()
+    comando?.abort()
+    fechar()
+    rascunhos.clear()
+    linhas.value = []
+    total.value = 0
+    cursor.value = null
+    empresa = null
+    ocupada.value = carregando.value = false
+  }
+
+  function invalidar() {
+    encerrada = true
+    limpar()
+    indisponivel.value = true
+    falha.value = 'A sessão mudou. Reabra a caixa.'
+  }
+
+  function ativa() {
+    if (encerrada) return false
+    if (cliente !== getClienteId() || login !== operador() || !localStorage.getItem('accessToken')) {
+      invalidar()
+      return false
+    }
+    return !document.hidden
+  }
+
+  function erro(error) {
+    if ([401, 403, 404].includes(error.response?.status)) {
+      limpar()
+      indisponivel.value = true
+      falha.value = error.response.data?.code === 'escolha_cliente'
+        ? 'Escolha um cliente no topo da tela.'
+        : 'Atendimento indisponível para este acesso.'
+    } else falha.value = 'Não foi possível atualizar a caixa. As ações estão pausadas.'
+  }
+
+  function aceitar(item) {
+    if (item.empresa !== empresa || item.id !== selecionada.value || item.superficie !== 'privada') {
+      invalidar()
+      return
+    }
+    atual.value = item
+    falha.value = ''
+    revalidando.value = false
+  }
+
+  async function abrir(id, antigas = false) {
+    if (!ativa() || ocupada.value || !navigator.onLine) return
+    detalhe?.abort()
+    if (selecionada.value !== id) {
+      fechar()
+      selecionada.value = id
+    }
+    const req = detalhe = new AbortController()
+    const antes = atual.value
+    try {
+      const item = await consultar(id, antigas ? antes?.cursor : undefined, req.signal)
+      if (req.signal.aborted || !ativa() || id !== selecionada.value) return
+      if (antes && chave(antes) === chave(item)) {
+        if (antigas && item.versao !== antes.versao) {
+          revalidando.value = true
+          return abrir(id)
+        }
+        if (item.versao === antes.versao) {
+          const updates = new Map([...antes.mensagens, ...item.mensagens].map(m => [m.id, m]))
+          item.mensagens = [...updates.values()].sort((a, b) => a.instante.localeCompare(b.instante) || a.id - b.id)
+          if (!antigas) item.cursor = antes.cursor
+        }
+      }
+      aceitar(item)
+    } catch (e) {
+      if (req.signal.aborted) return
+      if ([403, 404].includes(e.response?.status)) {
+        if (antes) rascunhos.delete(chave(antes))
+        fechar()
+        linhas.value = linhas.value.filter(row => row.id !== id)
+        return sincronizar()
+      }
+      erro(e)
+    } finally {
+      if (detalhe === req) detalhe = null
+    }
+  }
+
+  function conferirCanais(ids) {
+    const permitidos = new Set(ids)
+    for (const [key, draft] of rascunhos) if (!permitidos.has(draft.canal)) rascunhos.delete(key)
+    const canal = atual.value?.canal ?? linhas.value.find(row => row.id === selecionada.value)?.canal
+    if (canal && !permitidos.has(canal)) fechar()
+    const anteriores = linhas.value
+    linhas.value = anteriores.filter(row => permitidos.has(row.canal))
+    if (linhas.value.length !== anteriores.length) {
+      total.value = linhas.value.length
+      cursor.value = null
+    }
+  }
+
+  async function sincronizar(mais = false) {
+    if (!ativa() || ocupada.value || !navigator.onLine) return
+    consulta?.abort()
+    const req = consulta = new AbortController()
+    carregando.value = true
+    try {
+      const unicas = new Map()
+      let page
+      const quantidade = paginas + Number(mais)
+      for (let i = 0; i < quantidade; i++) {
+        const canais = page?.canais
+        page = await listar({ ...filtros, cursor: page?.cursor }, req.signal)
+        if (req.signal.aborted || !ativa()) return
+        if ((cliente && page.empresa !== cliente) || (empresa && page.empresa !== empresa)) {
+          invalidar()
+          return
+        }
+        empresa = page.empresa
+        conferirCanais(page.canais)
+        if (canais && canais.join() !== page.canais.join()) {
+          paginas = 1
+          return sincronizar()
+        }
+        page.results.forEach(row => unicas.set(row.id, row))
+        if (!page.cursor) break
+      }
+      linhas.value = [...unicas.values()]
+      cursor.value = page.cursor
+      total.value = page.count
+      paginas = quantidade
+      indisponivel.value = false
+      if (selecionada.value) {
+        if (!detalhe) await abrir(selecionada.value)
+      } else {
+        falha.value = ''
+        revalidando.value = false
+      }
+    } catch (e) {
+      if (!req.signal.aborted) erro(e)
+    } finally {
+      if (consulta === req) {
+        consulta = null
+        carregando.value = false
+      }
+    }
+  }
+
+  async function agir(acao, destino) {
+    const item = atual.value
+    if (!ativa() || !item?.acoes.includes(acao) || travado.value || !navigator.onLine) return
+    consulta?.abort()
+    detalhe?.abort()
+    ocupada.value = true
+    aviso.value = ''
+    const req = comando = new AbortController()
+    try {
+      const resposta = await executar(item, acao, destino, req.signal)
+      if (!req.signal.aborted && ativa() && selecionada.value === item.id) aceitar(resposta)
+    } catch (e) {
+      if (req.signal.aborted || !ativa() || selecionada.value !== item.id) return
+      const status = e.response?.status
+      if (status === 409) {
+        if (e.response.data.atual) aceitar(e.response.data.atual)
+        aviso.value = 'A conversa mudou. Confira o responsável e as mensagens.'
+      } else if ([403, 404].includes(status)) {
+        revalidando.value = true
+        aviso.value = 'Ação indisponível. Confira suas permissões.'
+      } else erro(e)
+    } finally {
+      ocupada.value = false
+      if (!req.signal.aborted && !falha.value) await sincronizar()
+    }
+  }
+
+  watch(filtros, () => {
+    clearTimeout(atraso)
+    consulta?.abort()
+    fechar()
+    paginas = 1
+    linhas.value = []
+    total.value = 0
+    cursor.value = null
+    atraso = setTimeout(() => sincronizar(), 180)
+  }, { flush: 'sync' })
+
+  function atualizar() {
+    if (!ativa() || !navigator.onLine) {
+      consulta?.abort()
+      detalhe?.abort()
+      revalidando.value = true
+      if (!navigator.onLine && !encerrada) falha.value = 'Sem conexão. O rascunho permanece nesta aba.'
+    } else sincronizar()
+  }
+  const sessao = event => {
+    if (!event.key || ['currentUser', 'accessToken'].includes(event.key)) ativa()
+  }
+  const eventos = { 'sellerbot:trocar-cliente': invalidar, storage: sessao, focus: atualizar, offline: atualizar, online: atualizar }
+  onMounted(() => {
+    atualizar()
+    intervalo = setInterval(() => { if (!consulta && !detalhe) sincronizar() }, 10000)
+    for (const [tipo, fn] of Object.entries(eventos)) window.addEventListener(tipo, fn)
+    document.addEventListener('visibilitychange', atualizar)
+  })
+  onBeforeUnmount(() => {
+    invalidar()
+    clearInterval(intervalo)
+    clearTimeout(atraso)
+    for (const [tipo, fn] of Object.entries(eventos)) window.removeEventListener(tipo, fn)
+    document.removeEventListener('visibilitychange', atualizar)
+  })
+
+  return { filtros, linhas, total, cursor, atual, selecionada, carregando, ocupada, travado, falha, aviso,
+    indisponivel, rascunho, desatualizado, abrir, fechar, sincronizar, agir }
+}

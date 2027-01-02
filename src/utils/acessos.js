@@ -16,6 +16,7 @@ export const AREA_POR_ROTA = {
   'delivery-carriers': 'logistica', 'delivery-audit': 'logistica',
   fiscal: 'fiscal',
   financeiro: 'financeiro',
+  atendimento: 'atendimento',
   'sellerbot-ai': 'ia',
   accounts: 'contas', 'system-health': 'contas',
 }

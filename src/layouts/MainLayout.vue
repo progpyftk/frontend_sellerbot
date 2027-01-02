@@ -165,7 +165,7 @@
       <router-view />
     </q-page-container>
 
-    <FeedbackFAB />
+    <FeedbackFAB v-if="route.name !== 'atendimento'" />
 
   </q-layout>
 </template>
@@ -196,10 +196,13 @@ const clienteId = getClienteId() ?? TODOS
 // Recarrega a página: nenhuma tela pode continuar com dados do cliente anterior.
 const trocarCliente = (id) => {
   if (id === clienteId) return
+  window.dispatchEvent(new Event("sellerbot:trocar-cliente"))
   setClienteId(id)
-  window.location.assign("/app")
+  window.location.assign(route.name === "atendimento" ? "/app/atendimento" : "/app")
 }
-const defaultAvatar = "https://cdn.quasar.dev/img/boy-avatar.png"
+const defaultAvatar = computed(() => route.name === "atendimento"
+  ? "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#e6eff5"/><circle cx="16" cy="12" r="6" fill="#385977"/><path d="M4 31a12 11 0 0 1 24 0" fill="#385977"/></svg>')
+  : "https://cdn.quasar.dev/img/boy-avatar.png")
 
 const allSections = [
   {
@@ -239,6 +242,11 @@ const allSections = [
       { label: "Meus Anúncios",    icon: "mdi-storefront",        route: "tiktokshop-items" },
       { label: "Vendas e Pedidos", icon: "receipt_long",          route: "tiktokshop-orders" },
     ],
+  },
+  {
+    title: "Atendimento",
+    sectionIcon: "forum",
+    route: "atendimento",
   },
   {
     title: "Inteligência",
@@ -286,7 +294,8 @@ const allSections = [
 ]
 
 // Login de cliente vê só o que a equipe liberou no CRM (KRV-32).
-const menuSections = computed(() => filtrarMenu(allSections, currentUser.value))
+const menuSections = computed(() => filtrarMenu(allSections, currentUser.value)
+  .filter(section => section.route !== "atendimento" || currentUser.value?.atendimento_habilitado))
 
 // A seção da rota ativa já abre expandida, para a função em uso não ficar escondida.
 // `meta.menu` (PROMO-IA-45): rotas irmãs do advisor marcam o item do sidebar pelo menu,
