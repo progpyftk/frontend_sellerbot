@@ -2,20 +2,24 @@
   <section class="sale" aria-label="Venda simulada">
     <div class="heading">
       <h2>Atendimento e venda</h2>
-      <button aria-label="Fechar venda" @click="$emit('fechar')"><q-icon name="close" /></button>
+      <button ref="fechar" aria-label="Fechar venda" @click="$emit('fechar')"><q-icon name="close" /></button>
     </div>
     <b>{{ item.remetente }}</b>
     <small>{{ rede(item.rede) }} · {{ item.conta }}</small>
-    <p v-if="falha" role="alert">{{ falha }} <button @click="$emit('revalidar')">Atualizar</button></p>
+    <p v-if="falha" role="alert">{{ falha }} <button @click="revalidar">Atualizar</button></p>
     <template v-else-if="dados">
       <form v-if="item.minha && !item.bloqueio" @submit.prevent="registrar">
         <label>Produto de interesse
           <input required maxlength="140" v-model.trim="produto" placeholder="Nome ou modelo" />
         </label>
         <label>Valor total (R$)
-          <input required inputmode="decimal" v-model.trim="valor" placeholder="0,00" />
+          <input required inputmode="decimal" v-model.trim="valor" placeholder="0,00"
+            :aria-invalid="!!valor && !decimal" :aria-describedby="valor ? 'ajuda-valor' : undefined" />
         </label>
-        <button class="primary" :disabled="travado || !produto || !valido">Registrar oportunidade</button>
+        <small v-if="valor" id="ajuda-valor" :class="{ erro: !decimal }" role="status">
+          {{ decimal ? 'Total de ' + moeda(decimal) : 'Informe um valor positivo de até R$ 9.999.999.999,99. Use o formato 1.299,90.' }}
+        </small>
+        <button class="primary" :disabled="travado || !produto || !decimal">Registrar oportunidade</button>
       </form>
       <p v-else>{{ item.bloqueio || 'Assuma a conversa para vender.' }}</p>
       <h3>Histórico comercial</h3>
@@ -42,6 +46,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { moeda, rede } from './useCentral'
+import { valorEmReais } from './valorEmReais'
 import { useRegistros } from './useRegistros'
 
 const props = defineProps({ item: { type: Object, required: true }, travado: Boolean })
@@ -52,10 +57,16 @@ const valor = ref('')
 const confirmar = ref(null)
 const estados = { aberta: 'Em aberto', pago: 'Pago', pendente: 'Pendente' }
 const dia = data => new Date(data).toLocaleDateString('pt-BR')
-const valido = computed(() => /^\d{1,10}([.,]\d{1,2})?$/.test(valor.value) && Number(valor.value.replace(',', '.')) > 0)
+const decimal = computed(() => valorEmReais(valor.value))
+const fechar = ref(null)
+defineExpose({ focar: () => fechar.value?.focus({ preventScroll: true }) })
+function revalidar() {
+  emit('revalidar')
+  carregar()
+}
 function registrar() {
-  if (!valido.value || !produto.value || props.travado) return
-  emit('vender', { acao: 'oportunidade', produto: produto.value, valor: valor.value.replace(',', '.'), operacao: crypto.randomUUID() })
+  if (!decimal.value || !produto.value || props.travado) return
+  emit('vender', { acao: 'oportunidade', produto: produto.value, valor: decimal.value, operacao: crypto.randomUUID() })
 }
 function gerar(o) {
   emit('vender', { acao: 'pedido', oportunidade: o.id, operacao: crypto.randomUUID() })
@@ -80,8 +91,12 @@ button.primary { background: var(--wine); color: white; border-radius: 8px; widt
 button:disabled { opacity: .55; cursor: default; }
 .price { font-weight: 800; margin-block: 7px; }
 .price span { font-size: 11px; color: #395871; background: #edf5f9; border-radius: 6px; padding: 3px 6px; }
-@media (max-width: 1379px) {
-  .sale { position: absolute; inset: 0 0 0 auto; width: min(100%, 360px); z-index: 2; box-shadow: -14px 0 40px #18384e20; }
-}
+#ajuda-valor { margin: -3px 0 12px; font-weight: 700; }
+.erro { color: #a12133; }
+input[aria-invalid=true] { border-color: #a12133; }
+.sale { min-width: 0; min-height: 0; overscroll-behavior: contain; }
+.heading { position: sticky; top: -18px; background: white; z-index: 1; margin: -18px -18px 14px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--line); }
+.heading button { height: 40px; width: 40px; border-radius: 10px; color: #36526a; background: #f2f6f9; }
+.heading button:hover { background: #fae7ef; color: var(--wine); }
 @media (max-width: 760px) { .sale { width: 100%; border: 0; } }
 </style>

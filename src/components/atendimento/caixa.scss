@@ -153,7 +153,40 @@ aside { border-right: 1px solid var(--line); }
 }
 
 .icon[aria-expanded=true] { color: var(--wine); border-color: #da98b5; background: #fff6fa; }
-.workspace { position: relative; }
-@media (min-width: 1380px) {
-  .workspace.comercial { grid-template-columns: minmax(310px, 29%) minmax(0, 1fr) minmax(280px, 25%); }
+.inbox { container: caixa / inline-size; }
+.sale-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.sale-toggle span { display: none; font-size: 12px; }
+@media (min-width: 761px) {
+  .sale-toggle { width: auto; padding: 0 10px; }
+  .sale-toggle span { display: inline; }
+  // Em notebooks compactos, a venda toma o lugar da lista, sem cobrir o chat.
+  .workspace.comercial { grid-template-columns: minmax(0, 1fr) clamp(276px, 33%, 340px); }
+  .comercial aside { display: none; }
+  @container caixa (min-width: 1000px) {
+    .workspace.comercial { grid-template-columns: clamp(290px, 28%, 390px) minmax(0, 1fr) clamp(278px, 25%, 380px); }
+    .comercial aside { display: flex; }
+    .comercial .filters { padding-inline: 12px; }
+  }
+  @container caixa (max-width: 640px) {
+    .workspace, .workspace.comercial { grid-template-columns: minmax(0, 1fr); }
+    .selected aside, .inbox:not(.selected) .detail { display: none; }
+    .back { display: block; }
+    .comercial .detail { display: none; }
+  }
+  @container caixa (max-width: 1110px) {
+    .identity, .editor, .history { padding: 12px; }
+    .identity { gap: 8px; }
+    .main-action { padding: 10px; }
+    .assignment { padding: 0 12px 10px; gap: 8px; }
+  }
+}
+@media (max-width: 760px) {
+  .comercial .detail { display: none; }
+  .icon { width: 40px; height: 40px; }
+  .identity { padding: 10px; gap: 6px; }
+  .assignment button { min-height: 36px; }
+}
+@media (max-height: 560px) {
+  .detail, aside { overflow-y: auto; }
+  .history, .rows { min-height: 140px; }
 }

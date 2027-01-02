@@ -197,12 +197,18 @@ test('troca de empresa durante a consulta não expõe a seleção anterior', asy
 })
 
 const aba = (page, label) => page.getByRole('link', { name: label, exact: true })
+async function irPara(page, label) {
+  const mais = action(page, 'Mais seções')
+  if (await mais.isVisible() && !['Conversas', 'Pedidos'].includes(label)) await mais.click()
+  await aba(page, label).click()
+  await expect(page.getByRole('navigation', { name: 'Outras seções' })).toBeHidden()
+}
 async function menu(page, info) {
   if (info.project.name === 'mobile') await page.locator('.menu-toggle').click()
 }
 async function prova(page, info, nome) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  if (process.env.ATD_PROOF) await page.screenshot({ path: process.env.ATD_PROOF + '/' + nome + '-' + info.project.name + '.png', scale: 'css' })
+  if (process.env.ATD_PROOF) await page.screenshot({ path: process.env.ATD_PROOF + '/' + nome + '-' + info.project.name + '.png', scale: 'css', animations: 'disabled' })
 }
 
 test('oportunidade, confirmação, pedido e retorno ao contato da loja', async ({ page }, info) => {
@@ -224,24 +230,24 @@ test('oportunidade, confirmação, pedido e retorno ao contato da loja', async (
   await expect(page.getByText('Pendente', { exact: true })).toBeVisible()
   await prova(page, info, 'venda')
   await action(page, 'Fechar venda').click()
-  await aba(page, 'Pedidos').click()
+  await irPara(page, 'Pedidos')
   await expect(page.getByText('SIM-000001')).toBeVisible()
   await prova(page, info, 'pedidos')
   await page.getByText('SIM-000001').click()
   await expect(editor(page)).toHaveValue('Qual é o modelo do seu notebook?')
-  await aba(page, 'Oportunidades').click()
+  await irPara(page, 'Oportunidades')
   await expect(page.getByText('Fonte compatível 65 W')).toBeVisible()
-  await aba(page, 'Clientes').click()
+  await irPara(page, 'Clientes')
   await expect(page.locator('.record')).toHaveCount(6)
-  await aba(page, 'Indicadores').click()
+  await irPara(page, 'Indicadores')
   await expect(page.getByText('Receita', { exact: true })).toBeVisible()
-  await aba(page, 'Configurações').click()
+  await irPara(page, 'Configurações')
   await expect(page.getByText('Leitura e resposta')).toBeVisible()
 })
 
 test('visão gerencial, troca no menu e perfil independente por empresa', async ({ page }, info) => {
   await setup(page, rows(), 1, true)
-  await aba(page, 'Agente IA').click()
+  await irPara(page, 'Agente IA')
   await page.getByLabel('Nome do agente').fill('Equipe Orand')
   await action(page, 'Salvar perfil').click()
   await expect(page.getByText('Perfil salvo na simulação.')).toBeVisible()
@@ -254,7 +260,7 @@ test('visão gerencial, troca no menu e perfil independente por empresa', async 
   await page.locator('.empresas button').filter({ hasText: 'Dose Verde' }).press('Enter')
   await expect(page.locator('.cliente-select')).toContainText('Dose Verde')
   await expect(page.getByText('Nenhuma conversa encontrada')).toBeVisible()
-  await aba(page, 'Agente IA').click()
+  await irPara(page, 'Agente IA')
   await expect(page.getByLabel('Nome do agente')).toHaveValue('Assistente')
 })
 
@@ -280,7 +286,7 @@ test('revogação de canal entre páginas descarta os contatos antigos', async (
     return route.fulfill({ json: { empresa: 8, canais: restrito ? [1] : [1, 2], cursor: restrito ? null : 'segue',
       results: [{ conversa: restrito ? 1 : 2, contato, conta: 'Loja teste', rede: 'whatsapp', estado: 'nova', atualizada: timestamp(0) }] } })
   })
-  await aba(page, 'Clientes').click()
+  await irPara(page, 'Clientes')
   await expect(page.getByText('Contato anterior')).toBeVisible()
   await action(page, 'Carregar mais').click()
   await expect(page.getByText('Contato permitido')).toBeVisible()
@@ -289,7 +295,7 @@ test('revogação de canal entre páginas descarta os contatos antigos', async (
 
 test('perfil em edição aguarda reconfirmação depois de uma falha de rede', async ({ page }) => {
   await setup(page, rows(), 1, true)
-  await aba(page, 'Agente IA').click()
+  await irPara(page, 'Agente IA')
   await page.getByLabel('Nome do agente').fill('Em edição')
   await page.route('**/api/atendimento/canais/', route => route.abort(), { times: 1 })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -297,4 +303,179 @@ test('perfil em edição aguarda reconfirmação depois de uma falha de rede', a
   await action(page, 'Tentar novamente').click()
   await expect(action(page, 'Salvar perfil')).toBeEnabled()
   await expect(page.getByLabel('Nome do agente')).toHaveValue('Em edição')
+})
+
+// Controlar a resposta sem depender de temporizadores ou da velocidade da máquina.
+function reterProxima(page, caminho, metodo) {
+  let soltar
+  const espera = new Promise(resolve => { soltar = resolve })
+  const preparar = page.route(caminho, async route => {
+    if (route.request().method() === metodo) await espera
+    await route.fallback()
+  })
+  return { preparar, soltar }
+}
+
+test('ação pendente não abre o contato errado e a seleção seguinte limpa o anterior', async ({ page }) => {
+  await setup(page, rows())
+  await thread(page, names[0]).click()
+  const acao = reterProxima(page, '**/conversas/1/acoes/', 'POST')
+  await acao.preparar
+  await action(page, 'Assumir').click()
+  await irPara(page, 'Clientes')
+  const outra = page.locator('.record').filter({ hasText: names[1] })
+  await expect(outra).toBeDisabled()
+  await expect(page.getByText(/Aguarde a conclusão/)).toBeVisible()
+  acao.soltar()
+  await expect(outra).toBeEnabled()
+  const detalhe = reterProxima(page, '**/conversas/2/', 'GET')
+  await detalhe.preparar
+  await outra.click()
+  await expect(page.getByText('Abrindo conversa…')).toBeVisible()
+  await expect(page.locator('.identity')).toHaveCount(0)
+  await expect(editor(page)).toHaveCount(0)
+  detalhe.soltar()
+  await expect(page.locator('.identity h2')).toHaveText(names[1])
+})
+
+test('sem conexão a seleção por registro permanece na lista e permite nova tentativa', async ({ page, context }) => {
+  await setup(page, rows())
+  await thread(page, names[0]).click()
+  await irPara(page, 'Clientes')
+  const outra = page.locator('.record').filter({ hasText: names[1] })
+  await expect(outra).toBeEnabled()
+  await context.setOffline(true)
+  await outra.click()
+  await expect(page.getByText(/Não foi possível abrir a conversa/)).toBeVisible()
+  await expect(page.locator('.identity')).not.toBeVisible()
+  await context.setOffline(false)
+  await outra.click()
+  await expect(page.locator('.identity h2')).toHaveText(names[1])
+})
+
+test('erro de gravação preserva o agente entre seções e bloqueia edição apenas durante o envio', async ({ page }, info) => {
+  await setup(page, rows(), 1, true)
+  await irPara(page, 'Agente IA')
+  const regras = page.getByLabel('Regras comerciais')
+  await regras.fill('Orientação local sem dados pessoais')
+  await page.route('**/agente/', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+  await action(page, 'Salvar perfil').click()
+  await expect(page.getByText(/Não foi possível confirmar o salvamento/)).toBeVisible()
+  await expect(regras).toHaveValue('Orientação local sem dados pessoais')
+  await irPara(page, 'Pedidos')
+  await irPara(page, 'Agente IA')
+  await expect(regras).toHaveValue('Orientação local sem dados pessoais')
+  await prova(page, info, 'rascunho')
+  const envio = reterProxima(page, '**/agente/', 'PUT')
+  await envio.preparar
+  await action(page, 'Salvar perfil').click()
+  await expect(regras).toBeDisabled()
+  envio.soltar()
+  await expect(page.getByText('Perfil salvo na simulação.')).toBeVisible()
+  await expect(regras).toBeEnabled()
+  await expect(regras).toHaveValue('Orientação local sem dados pessoais')
+})
+
+test('conflito exige comparar a versão da empresa e confirmar o rascunho', async ({ page }, info) => {
+  await setup(page, rows(), 1, true)
+  await irPara(page, 'Agente IA')
+  const nome = page.getByLabel('Nome do agente')
+  await nome.fill('Meu assistente')
+  let versoes = []
+  await page.route('**/agente/', route => {
+    const body = route.request().postDataJSON()
+    if (body) versoes.push(body.versao)
+    if (body && body.versao === 0) return route.fulfill({ status: 409, json: {} })
+    const perfil = body ? { ...body, versao: 3 } : {
+      nome: 'Assistente atualizado', tom: 'tecnico', ativo: true, regras: 'Outra regra', conhecimento: '', versao: 2,
+    }
+    return route.fulfill({ json: { empresa: 8, perfil } })
+  })
+  await action(page, 'Salvar perfil').click()
+  await action(page, 'Comparar versões').click()
+  await expect(page.getByText('Assistente atualizado')).toBeVisible()
+  await expect(nome).toHaveValue('Meu assistente')
+  await expect(action(page, 'Salvar perfil')).toBeDisabled()
+  await prova(page, info, 'conflito')
+  await action(page, 'Manter meu rascunho para revisar').click()
+  expect(versoes).toEqual([0])
+  await action(page, 'Salvar perfil').click()
+  await expect(page.getByText('Perfil salvo na simulação.')).toBeVisible()
+  expect(versoes).toEqual([0, 2])
+})
+
+test('perda de gestão descarta o rascunho do agente mesmo em outra seção', async ({ page }) => {
+  await setup(page, rows(), 1, true)
+  await irPara(page, 'Agente IA')
+  await page.getByLabel('Nome do agente').fill('Não deve reaparecer')
+  await irPara(page, 'Pedidos')
+  await page.route('**/canais/', route => route.fulfill({ json: { empresa: 8, gerencia: false, results: [] } }), { times: 1 })
+  await action(page, 'Atualizar caixa').click()
+  await expect(page.locator('.agent')).toHaveCount(0)
+  await action(page, 'Atualizar caixa').click()
+  await expect(page.locator('.agent')).toHaveCount(1)
+  await irPara(page, 'Agente IA')
+  await expect(page.getByLabel('Nome do agente')).toHaveValue('Assistente')
+})
+
+test('valor agrupado em reais, validação e venda sem cobrir a conversa', async ({ page }, info) => {
+  const mobile = info.project.name === 'mobile'
+  await page.setViewportSize(mobile ? { width: 320, height: 640 } : { width: 1366, height: 768 })
+  const records = rows()
+  records[0].owner = 1
+  records[0].estado = 'atendimento'
+  records.forEach(r => { r.conta = 'Orand · DEMO' })
+  await setup(page, records, 1, true)
+  await thread(page, names[0]).click()
+  const botao = action(page, 'Painel de venda')
+  await botao.click()
+  await expect(action(page, 'Fechar venda')).toBeFocused()
+  await page.getByLabel('Produto de interesse').fill('Fonte compatível 65 W')
+  const valor = page.getByLabel('Valor total')
+  await valor.fill('12.34,90')
+  await expect(page.getByText(/Use o formato/)).toBeVisible()
+  await expect(action(page, 'Registrar oportunidade')).toBeDisabled()
+  await valor.fill('1.299,90')
+  await expect(page.getByText(/Total de R/)).toContainText('1.299,90')
+  await prova(page, info, 'valor')
+  if (!mobile) {
+    for (const width of [1366, 1280, 1024, 800]) {
+      await page.setViewportSize({ width, height: 768 })
+      if (width === 800) {
+        // Com o menu aberto só cabe o formulário. Ao recolher, o chat volta ao lado.
+        await expect(editor(page)).not.toBeVisible()
+        await expect(valor).toBeVisible()
+        await expect(action(page, 'Mais seções')).toBeVisible()
+        await prova(page, info, 'venda-compacta')
+        await action(page, 'Menu lateral').click()
+        await expect(valor).toHaveValue('1.299,90')
+      }
+      await expect.poll(async () => (await page.locator('.detail').boundingBox())?.width ?? 0).toBeGreaterThan(360)
+      await expect(editor(page)).toBeVisible()
+      const conversa = await page.locator('.detail').boundingBox()
+      const painel = await page.locator('.sale').boundingBox()
+      expect(conversa.x + conversa.width).toBeLessThanOrEqual(painel.x + 1)
+      await prova(page, info, 'painel-' + width)
+    }
+  } else {
+    await expect(editor(page)).not.toBeVisible()
+    const nav = page.getByRole('navigation', { name: 'Seções da empresa' })
+    expect(await nav.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  const post = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/comercial/'))
+  await action(page, 'Registrar oportunidade').click()
+  expect((await post).postDataJSON().valor).toBe('1299.90')
+  await expect(page.locator('.price')).toContainText('1.299,90')
+  await action(page, 'Fechar venda').focus()
+  await page.keyboard.press('Escape')
+  await expect(botao).toBeFocused()
+  await expect(editor(page)).toBeVisible()
+  if (mobile) {
+    await action(page, 'Mais seções').click()
+    await expect(aba(page, 'Configurações')).toBeVisible()
+    await expect(page.locator('.q-menu')).toHaveCSS('opacity', '1')
+    await prova(page, info, 'menu')
+    await aba(page, 'Agente IA').click()
+    await expect(page.getByLabel('Nome do agente')).toBeVisible()
+  }
 })

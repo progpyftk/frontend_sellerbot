@@ -100,13 +100,18 @@ export function useCaixa(aoAlterar, empresaEsperada) {
     revalidando.value = false
   }
 
-  async function abrir(id, antigas = false) {
+  // A navegação só pode começar se a nova seleção foi aceita de forma síncrona.
+  function abrir(id, antigas = false) {
     if (!ativa() || ocupada.value || !navigator.onLine) return
     detalhe?.abort()
     if (selecionada.value !== id) {
       fechar()
       selecionada.value = id
     }
+    return buscarDetalhe(id, antigas)
+  }
+
+  async function buscarDetalhe(id, antigas) {
     const req = detalhe = new AbortController()
     const antes = atual.value
     try {
