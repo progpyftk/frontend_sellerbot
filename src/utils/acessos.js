@@ -26,6 +26,8 @@ export const ROTAS_LIVRES = ['user-config']
 export const ROTAS_DE_GESTAO = ['acessos']
 
 export function podeAbrir(user, rota) {
+  // Nem o acesso irrestrito às áreas substitui a liberação do piloto pelo servidor.
+  if (rota === 'atendimento' && user?.atendimento_habilitado !== true) return false
   if (ROTAS_DE_GESTAO.includes(rota)) return !!user?.gerencia_acessos
   if (!user?.areas || ROTAS_LIVRES.includes(rota)) return true
   return ['consulta', 'edicao'].includes(user.areas[AREA_POR_ROTA[rota]])

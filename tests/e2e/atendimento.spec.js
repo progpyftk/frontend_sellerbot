@@ -116,6 +116,28 @@ const thread = (page, nome) => page.getByRole('button', { name: new RegExp(nome)
 const action = (page, name) => page.getByRole('button', { name, exact: true })
 const editor = page => page.getByRole('textbox', { name: 'Rascunho' })
 
+test('link direto descarta liberação antiga e oculta a central de outro login', async ({ page }) => {
+  const user = { id: 55, username: 'outro', nivel: 'equipe', areas: { atendimento: 'edicao' },
+    gerencia_acessos: false, clientes: [], atendimento_habilitado: false }
+  await page.addInitScript(u => {
+    localStorage.setItem('accessToken', 'simulado')
+    localStorage.setItem('currentUser', JSON.stringify({ ...u, atendimento_habilitado: true }))
+  }, user)
+  const consultas = []
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/users/me/')) return route.fulfill({ json: user })
+    if (/\/(users|api)\/atendimento\//.test(url.pathname)) consultas.push(url.pathname)
+    if (url.origin === new URL(test.info().project.use.baseURL).origin) return route.continue()
+    return route.abort()
+  })
+  await page.goto('/app/atendimento?aba=agente')
+  await expect(page).toHaveURL(/\/app\/settings$/)
+  await expect(page.locator('.nav-section-label').filter({ hasText: 'Atendimento' })).toHaveCount(0)
+  await expect(page.locator('.central')).toHaveCount(0)
+  expect(consultas).toEqual([])
+})
+
 test('disputa, transferência, conclusão e reabertura por dois logins', async ({ page, context, browser }, info) => {
   const records = rows()
   const second = await browser.newPage({ viewport: page.viewportSize() })

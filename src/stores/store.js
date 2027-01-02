@@ -10,11 +10,18 @@ import {
 
 import { conferirCliente, emVisaoGlobal } from "src/services/clienteService";
 
+// Nunca restaurar a liberação do Atendimento pelo cache de uma sessão anterior.
+function usuarioSalvo() {
+  const user = JSON.parse(localStorage.getItem("currentUser"));
+  if (user) delete user.atendimento_habilitado;
+  return user;
+}
+
 export const useStore = defineStore("main", {
   state: () => ({
     authToken: getAccessToken() || "",
     refreshToken: getRefreshToken() || "",
-    currentUser: JSON.parse(localStorage.getItem("currentUser")) || null,
+    currentUser: usuarioSalvo(),
     currentRoute: null, // tela aberta: decide se a área dela é só de consulta
     sessionChecked: false, // dados do usuário já conferidos no servidor nesta carga da página
   }),

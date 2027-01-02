@@ -334,8 +334,7 @@ const allSections = [
 ]
 
 // Login de cliente vê só o que a equipe liberou no CRM (KRV-32).
-const menuSections = computed(() => filtrarMenu(allSections, currentUser.value)
-  .filter(section => section.route !== "atendimento" || currentUser.value?.atendimento_habilitado))
+const menuSections = computed(() => filtrarMenu(allSections, currentUser.value))
 
 // A seção da rota ativa já abre expandida, para a função em uso não ficar escondida.
 // `meta.menu` (PROMO-IA-45): rotas irmãs do advisor marcam o item do sidebar pelo menu,

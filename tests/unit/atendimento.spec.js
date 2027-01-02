@@ -49,7 +49,11 @@ describe('Atendimento privado', () => {
 
   it('usa a proteção de rota da área', () => {
     expect(podeAbrir({ areas: {} }, 'atendimento')).toBe(false)
-    expect(podeAbrir({ areas: { atendimento: 'consulta' } }, 'atendimento')).toBe(true)
+    expect(podeAbrir({ areas: null, is_staff: true }, 'atendimento')).toBe(false)
+    expect(podeAbrir({ areas: { atendimento: 'edicao' }, atendimento_habilitado: false }, 'atendimento')).toBe(false)
+    expect(podeAbrir({ areas: {}, atendimento_habilitado: true }, 'atendimento')).toBe(false)
+    expect(podeAbrir({ areas: { atendimento: 'consulta' }, atendimento_habilitado: true }, 'atendimento')).toBe(true)
+    expect(podeAbrir({ areas: null, atendimento_habilitado: true }, 'atendimento')).toBe(true)
   })
 
   it('descarta o detalhe atrasado do canal anterior', async () => {
