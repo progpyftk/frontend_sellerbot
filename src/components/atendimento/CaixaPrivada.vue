@@ -7,10 +7,11 @@
     <div v-if="!indisponivel" class="workspace" :class="{ comercial: atual && venda }">
       <aside aria-label="Caixa de entrada">
         <div class="filters" :inert="ocupada || undefined">
+          <span class="sr-only" role="status" aria-live="polite">{{ avisoEntrada }}</span>
           <div class="heading"><h2>Mensagens privadas</h2><span class="count" v-if="!falha">{{ total }}</span></div>
           <label class="search">
             <q-icon name="search" size="19px" />
-            <input v-model="filtros.busca" type="search" aria-label="Buscar contato" placeholder="Buscar contato" />
+            <input v-model="filtros.busca" type="search" aria-label="Buscar contato" placeholder="Buscar contato ou mensagem" maxlength="150" />
           </label>
           <div class="networks" role="group" aria-label="Canal">
             <button v-for="(label, value) in redes" :key="value" :aria-pressed="filtros.rede === value"
@@ -37,9 +38,9 @@
               <q-icon :name="'mdi-' + row.rede" />
             </span>
             <span class="summary">
-              <span class="line"><b>{{ row.remetente }}</b><time>{{ hora(row.atualizada) }}</time></span>
+              <span class="line"><b>{{ row.remetente }}</b><small v-if="novas.has(row.id)" class="nova-entrada">Nova mensagem</small><time>{{ hora(row.atualizada) }}</time></span>
               <span class="account">{{ redes[row.rede] }} · {{ row.conta }}</span>
-              <span class="preview" v-if="exemplo(row.exemplo).length"><q-icon name="photo_camera" /> Foto · <q-icon name="mic" /> Áudio do cliente</span>
+              <span class="preview" v-if="!row.simulada && !row.trecho && exemplo(row.exemplo).length"><q-icon name="photo_camera" /> Foto · <q-icon name="mic" /> Áudio do cliente</span>
               <span class="preview" v-else>{{ previa(row) }}</span>
               <span class="line tags">
                 <span class="status" :class="row.estado">{{ estados[row.estado] }}</span>
@@ -100,38 +101,64 @@
           <div class="history" ref="historico" tabindex="0" aria-label="Histórico">
             <button v-if="atual.cursor" class="more" @click="anteriores">Mensagens anteriores</button>
             <div v-if="!atual.mensagens.length" class="empty">Ainda não há mensagens.</div>
-            <template v-for="(msg, i) in atual.mensagens" :key="msg.id">
-              <div v-if="data(msg.instante) !== data(atual.mensagens[i-1]?.instante)" class="day">{{ data(msg.instante) }}</div>
-              <article class="bubble" :class="{ outgoing: saida(msg) }">
-                <strong v-if="saida(msg)">{{ msg.tipo === 'own' ? 'Equipe · SellerBot' : 'Resposta externa' }}</strong>
-                <div v-if="msg.tipo === 'unsupported' || msg.tipo === 'external_media'" class="media">
-                  <q-icon name="headset" /> Mídia sem suporte · revisão necessária
-                </div>
-                <div v-else>{{ msg.texto }}</div>
-                <footer>
-                  <span v-if="msg.processamento === 'pending' || msg.processamento === 'processing'">Processando</span>
-                  <span v-if="msg.entrega">{{ recibos[msg.entrega] }}</span>
-                  <time :datetime="msg.instante">{{ hora(msg.instante) }}</time>
-                </footer>
+            <template v-for="(msg, i) in historicoComExemplos" :key="msg.id">
+              <article v-if="msg.amostra" class="bubble amostra">
+                <AnexoMidia :anexo="msg.amostra" :visivel="visivel" />
+                <footer>{{ msg.amostra.roteiro ? 'Voz sintética' : 'Foto de exemplo' }} · Cliente</footer>
               </article>
+              <template v-else>
+                <div v-if="data(msg.instante) !== data(historicoComExemplos[i-1]?.instante)" class="day">{{ data(msg.instante) }}</div>
+                <article class="bubble" :class="{ outgoing: saida(msg) }">
+                  <strong v-if="saida(msg)">{{ msg.tipo === 'own' ? 'Equipe · SellerBot' : 'Resposta externa' }}</strong>
+                  <blockquote v-if="msg.citada">{{ msg.citada.texto }}</blockquote>
+                  <AnexoSalvo v-if="msg.anexo" :conversa="atual.id" :mensagem="msg.id" :anexo="msg.anexo" :visivel="visivel" />
+                  <div v-if="msg.tipo === 'unsupported' || msg.tipo === 'external_media'" class="media">
+                    <q-icon name="headset" /> Mídia sem suporte · revisão necessária
+                  </div>
+                  <div v-else>{{ msg.texto }}</div>
+                  <footer>
+                    <span v-if="msg.processamento === 'pending' || msg.processamento === 'processing'">Processando</span>
+                    <button v-if="persistente && atual.minha && !atual.bloqueio" :disabled="travado" class="link"
+                      @click="citar(msg)"><q-icon name="reply" /> Citar</button>
+                    <span v-if="msg.simulada && msg.tipo === 'own'">{{ msg.operador }}</span>
+                    <span v-if="msg.entrega" :class="{ problema: ['failed','unknown','cancelled'].includes(msg.entrega) }">{{ recibos[msg.entrega] }}</span>
+                    <time :datetime="msg.instante">{{ hora(msg.instante) }}</time>
+                  </footer>
+                  <div v-if="msg.simulada && msg.tipo === 'own' && atual.saida?.controle" class="conferir">
+                    <button v-if="['unknown','accepted','sent','delivered'].includes(msg.entrega)" class="link"
+                      :disabled="travado" @click="simulador.conferir(msg)">Conferir recibo</button>
+                    <button v-if="['failed','cancelled'].includes(msg.entrega) && !msg.repetida && !bloqueio && persistente" class="link"
+                      :disabled="travado" @click="simulador.conferir(msg, true)">Repetir envio</button>
+                    <span v-if="msg.repetida">Repetição já registrada</span>
+                  </div>
+                </article>
+              </template>
             </template>
-            <article v-for="a in exemplo(atual.exemplo)" :key="atual.id + a.tipo" class="bubble amostra">
-              <AnexoMidia :anexo="a" :visivel="visivel" />
-              <footer>{{ a.roteiro ? 'Voz sintética' : 'Foto de exemplo' }} · Cliente</footer>
-            </article>
             <article v-for="m in locais" :key="m.id" class="bubble outgoing ensaio">
               <AnexoMidia v-if="m.anexo" :anexo="m.anexo" :visivel="visivel" />
               <div v-if="m.texto">{{ m.texto }}</div>
-              <footer><span>Envio simulado</span><time :datetime="m.instante">{{ hora(m.instante) }}</time></footer>
+              <footer><span>Envio simulado</span><span v-if="atual.saida">Só nesta aba</span><time :datetime="m.instante">{{ hora(m.instante) }}</time></footer>
             </article>
           </div>
-          <Compositor ref="compositor" :key="chave(atual)" v-model="rascunho" :visivel="visivel" :travado="travado || !!atual.bloqueio || !atual.minha"
-            :aviso="atual.bloqueio || (desatualizado ? 'A conversa mudou. Revise seu rascunho.' : '')"
-            :simular="simular" :tem-envios="!!locais.length" @enviado="rolar" @limpar="limparEnvios" />
+          <button v-if="entradaAbaixo" class="link mais-novas" @click="rolar">Nova mensagem ↓</button>
+          <SimuladorConversa v-if="atual.saida" ref="simulador" :key="'demo-' + chave(atual)" :item="atual" :operar="operar"
+            :ocupada="ocupada" :travado="travado" :visivel="visivel" :aviso="aviso" :falha="falha"
+            v-model:persistir="persistir" v-model:resultado="resultado" @alterou="rolar" @abrir="prepararSimulador" />
+          <div v-if="citada && persistente" class="citada">
+            <q-icon name="reply" /><span>{{ citada.texto || citada.anexo?.nome || 'Anexo' }}</span>
+            <button aria-label="Remover citação" :disabled="ocupada" @click="citada = null"><q-icon name="close" /></button>
+          </div>
+          <button v-if="persistente && desatualizado && !bloqueio" class="link revisar" :disabled="travado"
+            @click="revisar">Revisei o rascunho e quero mantê-lo</button>
+          <Compositor ref="compositor" :key="chave(atual)" v-model="rascunho" :visivel="visivel"
+            :rede="persistente ? redes[atual.rede] : ''" :revisao="persistente && desatualizado" :versao="atual.versao"
+            :travado="travado || !!bloqueio || !atual.minha"
+            :aviso="bloqueio || (desatualizado ? 'A conversa mudou. Revise seu rascunho.' : '')"
+            :simular="enviar" :tem-envios="!!locais.length" @enviado="rolar" @limpar="limparEnvios" />
         </template>
       </section>
       <PainelVenda ref="painel" v-if="atual && venda" :key="[atual.empresa, atual.canal, atual.id, atual.versao, atual.bloqueio].join('/')"
-        :item="atual" :travado="travado" @vender="agir('venda', $event)" @fechar="fecharVenda"
+        :item="atual" :travado="travado" v-model:produto="produto" v-model:valor="valor" @vender="vender" @fechar="fecharVenda"
         @revalidar="sincronizar()" />
     </div>
     <q-dialog v-model="transferir">
@@ -154,6 +181,8 @@
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { chave, useCaixa } from 'src/components/atendimento/useCaixa'
 
+import SimuladorConversa from './SimuladorConversa.vue'
+import AnexoSalvo from './AnexoSalvo.vue'
 import AnexoMidia from './AnexoMidia.vue'
 import Compositor from './Compositor.vue'
 import { exemplo } from './midias'
@@ -164,18 +193,25 @@ defineProps({ visivel: Boolean })
 const { atualizar, atual: empresa } = inject(centralKey)
 const venda = ref(window.matchMedia('(min-width: 1380px)').matches)
 const { filtros, linhas, total, cursor, atual, selecionada, carregando, ocupada, travado, falha, aviso, indisponivel,
-  locais, simular, limparEnvios, rascunho, desatualizado, abrir, fechar, sincronizar, agir } = useCaixa(atualizar, empresa.value.id)
+  operar, novas, avisoEntrada, confirmado, locais, simular, limparEnvios, rascunho, desatualizado, abrir, fechar, sincronizar, agir } = useCaixa(atualizar, empresa.value.id)
 defineExpose({ selecionar, sincronizar, ocupada, indisponivel })
 
 const redes = { '': 'Todos', whatsapp: 'WhatsApp', instagram: 'Instagram' }
 const estados = { nova: 'Nova', atendimento: 'Em atendimento', aguardando: 'Aguardando cliente', resolvida: 'Resolvida' }
-const recibos = { sent: 'Enviada', delivered: 'Entregue', read: 'Lida', failed: 'Falha na entrega' }
+const recibos = { pending: 'Reservada', sending: 'Em envio', accepted: 'Aceita · entrega não informada',
+  unknown: 'Resultado incerto', cancelled: 'Cancelada antes do envio', sent: 'Enviada', delivered: 'Entregue', read: 'Lida', failed: 'Falha na entrega' }
 const pode = acao => atual.value?.acoes.includes(acao)
 const temFiltro = computed(() => Object.values(filtros).some(Boolean))
 const resetar = () => Object.keys(filtros).forEach(key => { filtros[key] = '' })
 const saida = m => ['external', 'own', 'external_media'].includes(m.tipo)
 const iniciais = nome => nome.trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase()
-const previa = row => row.previa || (row.tipo ? 'Mídia sem suporte' : 'Sem mensagens')
+function previa(row) {
+  if (row.trecho) {
+    const inicio = Math.max(0, row.trecho.toLowerCase().indexOf(filtros.busca.trim().toLowerCase()) - 12)
+    return (inicio ? '…' : '') + row.trecho.slice(inicio)
+  }
+  return row.previa || (row.tipo ? 'Mídia sem suporte' : 'Sem mensagens')
+}
 const hora = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const data = iso => iso && new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
 const titulo = ref(null)
@@ -198,6 +234,75 @@ const botaoVenda = ref(null)
 const painel = ref(null)
 const compositor = ref(null)
 
+const produto = ref('')
+const valor = ref('')
+function limparOferta() {
+  produto.value = valor.value = ''
+}
+watch(() => [atual.value?.id, atual.value?.minha, atual.value?.bloqueio].join('/'), limparOferta)
+async function vender(dados) {
+  if (await agir('venda', dados) && dados.acao === 'oportunidade') limparOferta()
+}
+
+const simulador = ref(null)
+const modos = new Map()
+const persistir = ref(true)
+const persistente = computed(() => !!atual.value?.saida && persistir.value)
+const bloqueio = computed(() => atual.value?.bloqueio || atual.value?.saida?.bloqueio)
+const resultado = ref('normal')
+const citada = ref(null)
+const entradaAbaixo = ref(false)
+const historicoComExemplos = computed(() => {
+  const item = atual.value
+  const mensagens = [...item.mensagens]
+  const i = mensagens.findIndex(m => m.simulada)
+  const indice = i < 0 ? mensagens.length : i
+  if (!item.cursor || indice > 0) {
+    const instante = mensagens[indice - 1]?.instante
+    mensagens.splice(indice, 0, ...exemplo(item.exemplo).map(a => ({ amostra: a, id: item.id + a.tipo, instante })))
+  }
+  return mensagens
+})
+function prepararSimulador() {
+  aviso.value = ''
+  compositor.value?.cancelar()
+}
+function citar(msg) {
+  citada.value = msg
+  compositor.value?.$el.querySelector('textarea')?.focus()
+}
+function revisar() { rascunho.value = rascunho.value.trim() }
+function limparSelecao() {
+  citada.value = null
+  resultado.value = 'normal'
+}
+watch(() => atual.value?.id, () => {
+  limparSelecao()
+  persistir.value = atual.value ? modos.get(chave(atual.value)) ?? true : true
+  entradaAbaixo.value = false
+})
+watch(persistir, salvo => {
+  if (atual.value) modos.set(chave(atual.value), salvo)
+  limparSelecao()
+})
+watch(confirmado, () => {
+  compositor.value?.remover()
+  limparSelecao()
+})
+watch(() => atual.value?.mensagens.at(-1)?.id, (id, antes) => {
+  const el = historico.value
+  if (!el || !antes || !id || atual.value.mensagens.at(-1)?.tipo !== 'inbound') return
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) rolar()
+  else entradaAbaixo.value = true
+})
+async function enviar(anexo) {
+  if (!persistente.value) return simular(anexo)
+  const ok = await operar({ acao: 'responder', texto: rascunho.value.trim(), resultado: resultado.value,
+    citada: citada.value?.id }, anexo?.arquivo)
+  if (ok) limparSelecao()
+  return ok
+}
+
 async function fecharVenda() {
   venda.value = false
   await nextTick()
@@ -211,6 +316,7 @@ async function alternarVenda() {
   painel.value?.focar()
 }
 async function rolar() {
+  entradaAbaixo.value = false
   await nextTick()
   if (historico.value) historico.value.scrollTop = historico.value.scrollHeight
 }

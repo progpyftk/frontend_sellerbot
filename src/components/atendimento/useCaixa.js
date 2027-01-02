@@ -1,7 +1,7 @@
 // Uma instância por tela. Os rascunhos nunca vão para o armazenamento do navegador.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { getClienteId } from 'src/services/clienteService'
-import { listar, consultar, executar, vender } from 'src/services/atendimentoService'
+import { listar, consultar, executar, registrarSimulacao, vender } from 'src/services/atendimentoService'
 
 export const chave = item => [item.empresa, item.canal, item.superficie, item.id].join('/')
 
@@ -23,6 +23,10 @@ export function useCaixa(aoAlterar, empresaEsperada) {
   const falha = ref('')
   const aviso = ref('')
   const indisponivel = ref(false)
+  const novas = reactive(new Set())
+  const avisoEntrada = ref('')
+  const semResposta = new Map()
+  const confirmado = ref('')
   const rascunhos = reactive(new Map())
   const ensaios = reactive(new Map())
   const locais = computed(() => atual.value ? ensaios.get(chave(atual.value))?.mensagens || [] : [])
@@ -60,6 +64,9 @@ export function useCaixa(aoAlterar, empresaEsperada) {
     fechar()
     rascunhos.clear()
     ensaios.clear()
+    novas.clear()
+    semResposta.clear()
+    avisoEntrada.value = confirmado.value = ''
     linhas.value = []
     total.value = 0
     cursor.value = null
@@ -98,6 +105,17 @@ export function useCaixa(aoAlterar, empresaEsperada) {
       invalidar()
       return
     }
+    const key = chave(item)
+    const pendente = semResposta.get(key)
+    if (pendente && item.mensagens.some(m => m.operacao === pendente.operacao)) {
+      semResposta.delete(key)
+      if (pendente.acao === 'responder') {
+        rascunhos.delete(key)
+        confirmado.value = pendente.operacao
+      }
+      aviso.value = 'Operação localizada no histórico após reconectar.'
+    }
+    novas.delete(item.id)
     atual.value = item
     falha.value = ''
     revalidando.value = false
@@ -151,6 +169,8 @@ export function useCaixa(aoAlterar, empresaEsperada) {
 
   function conferirCanais(ids) {
     const permitidos = new Set(ids)
+    if (linhas.value.some(row => !permitidos.has(row.canal))) avisoEntrada.value = ''
+    for (const [key, cmd] of semResposta) if (!permitidos.has(cmd.canal)) semResposta.delete(key)
     for (const [key, item] of ensaios) if (!permitidos.has(item.canal)) ensaios.delete(key)
     for (const [key, draft] of rascunhos) if (!permitidos.has(draft.canal)) rascunhos.delete(key)
     const canal = atual.value?.canal ?? linhas.value.find(row => row.id === selecionada.value)?.canal
@@ -188,6 +208,13 @@ export function useCaixa(aoAlterar, empresaEsperada) {
         }
         page.results.forEach(row => unicas.set(row.id, row))
         if (!page.cursor) break
+      }
+      const anteriores = new Map(linhas.value.map(r => [r.id, r.ultima]))
+      for (const row of unicas.values()) {
+        if (row.tipo === 'inbound' && row.ultima && anteriores.has(row.id) && anteriores.get(row.id) !== row.ultima) {
+          if (row.id !== selecionada.value) novas.add(row.id)
+          avisoEntrada.value = 'Nova mensagem de ' + row.remetente
+        }
       }
       linhas.value = [...unicas.values()]
       cursor.value = page.cursor
@@ -243,6 +270,57 @@ export function useCaixa(aoAlterar, empresaEsperada) {
     }
   }
 
+  async function operar(dados, arquivo) {
+    const item = atual.value
+    if (!item?.saida || !ativa() || travado.value || !navigator.onLine) return false
+    const resposta = dados.acao === 'responder'
+    if (resposta && (dados.texto !== rascunho.value.trim() || (!dados.texto && !arquivo))) return false
+    if (resposta || dados.acao === 'repetir') {
+      if (!item.minha || item.bloqueio || item.saida.bloqueio || (resposta && desatualizado.value)) return false
+    } else if (!item.saida.controle) return false
+    consulta?.abort()
+    detalhe?.abort()
+    ocupada.value = true
+    aviso.value = ''
+    const req = comando = new AbortController()
+    const key = chave(item)
+    const cmd = { ...dados, canal: item.canal, versao: item.versao, revisao: item.saida.revisao, operacao: crypto.randomUUID() }
+    // Sem confirmação, conferir a operação pelo identificador no histórico. Nunca repetir automaticamente.
+    semResposta.set(key, { acao: cmd.acao, operacao: cmd.operacao, canal: cmd.canal })
+    try {
+      const resultado = await registrarSimulacao(item.id, cmd, arquivo, req.signal)
+      if (req.signal.aborted || !ativa() || selecionada.value !== item.id) return false
+      if (chave(resultado) !== key) {
+        invalidar()
+        return false
+      }
+      semResposta.delete(key)
+      aceitar(resultado)
+      if (resposta) rascunhos.delete(key)
+      aoAlterar?.()
+      return true
+    } catch (e) {
+      if (req.signal.aborted || !ativa() || selecionada.value !== item.id) return false
+      const { status, data } = e.response || {}
+      if (status >= 400 && status < 500) semResposta.delete(key)
+      if (status === 409) {
+        if (data?.atual) aceitar(data.atual)
+        aviso.value = data?.detail || 'A conversa mudou. Confira o histórico.'
+      } else if ([400, 413].includes(status)) {
+        aviso.value = data?.detail || data?.[0] || 'Confira a mensagem e o arquivo.'
+      } else if ([403, 404].includes(status)) {
+        revalidando.value = true
+        aviso.value = 'Ação indisponível. Confira suas permissões.'
+      } else {
+        falha.value = 'Sem confirmação. Atualize a conversa e confira o histórico antes de continuar.'
+      }
+      return false
+    } finally {
+      ocupada.value = false
+      if (!req.signal.aborted && !falha.value) sincronizar()
+    }
+  }
+
   function limparEnvios() {
     if (!atual.value || ocupada.value) return
     ensaios.delete(chave(atual.value))
@@ -262,7 +340,10 @@ export function useCaixa(aoAlterar, empresaEsperada) {
     try {
       const resposta = venda ? await vender(item, destino, req.signal) : await executar(item, acao, destino, req.signal)
       aoAlterar?.()
-      if (!req.signal.aborted && ativa() && selecionada.value === item.id) aceitar(resposta)
+      if (!req.signal.aborted && ativa() && selecionada.value === item.id) {
+        aceitar(resposta)
+        return true
+      }
     } catch (e) {
       if (req.signal.aborted || !ativa() || selecionada.value !== item.id) return
       const status = e.response?.status
@@ -285,6 +366,8 @@ export function useCaixa(aoAlterar, empresaEsperada) {
     consulta?.abort()
     fechar()
     paginas = 1
+    novas.clear()
+    avisoEntrada.value = ''
     linhas.value = []
     total.value = 0
     cursor.value = null
@@ -305,7 +388,7 @@ export function useCaixa(aoAlterar, empresaEsperada) {
   const eventos = { 'sellerbot:trocar-cliente': invalidar, storage: sessao, focus: atualizar, offline: atualizar, online: atualizar }
   onMounted(() => {
     atualizar()
-    intervalo = setInterval(() => { if (!consulta && !detalhe) sincronizar() }, 10000)
+    intervalo = setInterval(() => { if (!consulta && !detalhe) sincronizar() }, 5000)
     for (const [tipo, fn] of Object.entries(eventos)) window.addEventListener(tipo, fn)
     document.addEventListener('visibilitychange', atualizar)
   })
@@ -318,5 +401,5 @@ export function useCaixa(aoAlterar, empresaEsperada) {
   })
 
   return { filtros, linhas, total, cursor, atual, selecionada, carregando, ocupada, travado, falha, aviso,
-    indisponivel, rascunho, desatualizado, abrir, fechar, sincronizar, agir, locais, simular, limparEnvios }
+    indisponivel, rascunho, desatualizado, operar, novas, avisoEntrada, confirmado, abrir, fechar, sincronizar, agir, locais, simular, limparEnvios }
 }

@@ -1,4 +1,4 @@
-// Limites do simulador. Nenhum arquivo local ou URL fornecida pelo cliente sai da aba.
+// Formatos do simulador. O arquivo só é transferido ao confirmar uma operação no SellerBot.
 import fotoFonte from 'src/assets/atendimento/fonte.webp'
 import fotoVaso from 'src/assets/atendimento/orquidea.webp'
 import vozFonte from 'src/assets/atendimento/fonte.mp3'

@@ -708,3 +708,109 @@ test('Dose Verde usa foto e voz próprias e permite ouvir o exemplo do Instagram
   await irPara(page, 'Pedidos')
   await expect.poll(() => voz.evaluate(a => a.paused)).toBe(true)
 })
+
+async function piloto(page, rede = 'whatsapp') {
+  const records = rows()
+  const row = records[0]
+  Object.assign(row, { rede, owner: 1, estado: 'atendimento', conta: 'Orand · DEMO', ultima: 3,
+    saida: { controle: true, recibos: rede === 'whatsapp', revisao: 0, prazo: timestamp(0), bloqueio: '' } })
+  const comandos = []
+  const mensagens = [{ id: 3, tipo: 'inbound', texto: row.previa, instante: timestamp(0) }]
+  await setup(page, records, 1, true)
+  await page.route('**/conversas/1/**', async route => {
+    const req = route.request()
+    if (req.method() === 'POST') {
+      const op = req.postDataJSON()
+      comandos.push(op)
+      row.versao++
+      if (op.acao === 'conciliar') {
+        const alvo = mensagens.find(m => m.id === op.alvo)
+        alvo.entrega = 'delivered'
+        Object.assign(row.saida, { pendente: null, bloqueio: '' })
+      } else {
+        const entrega = op.acao === 'cliente' ? '' : op.resultado === 'incerta' ? 'unknown' :
+          rede === 'instagram' ? 'accepted' : 'delivered'
+        const msg = { id: ++row.ultima, operacao: op.operacao, tipo: op.acao === 'cliente' ? 'inbound' : 'own',
+          texto: op.texto, instante: timestamp(-row.ultima), entrega, simulada: true,
+          citada: op.citada ? { id: op.citada, texto: mensagens[0].texto } : null }
+        if (entrega === 'unknown') Object.assign(row.saida, { bloqueio: 'Conferir a saída.', pendente: {
+          id: msg.id, instante: msg.instante, estado: entrega } })
+        mensagens.push(msg)
+        Object.assign(row, { tipo: msg.tipo, previa: msg.texto })
+      }
+    }
+    return route.fulfill({ json: { ...row, empresa: 8, minha: true, acoes: [], mensagens, cursor: null } })
+  })
+  await thread(page, names[0]).click()
+  await expect(action(page, 'Simulador')).toBeVisible()
+  return { comandos, row, mensagens }
+}
+
+test('resultado incerto bloqueia outra saída até conferência, preserva citação após recarregar', async ({ page }) => {
+  const { comandos } = await piloto(page)
+  await action(page, 'Citar').click()
+  await action(page, 'Simulador').click()
+  await page.getByLabel('Resultado da próxima resposta').selectOption('incerta')
+  await action(page, 'Voltar à conversa').click()
+  await editor(page).fill('Envio único')
+  await action(page, 'Simular envio pelo WhatsApp').click()
+  await expect(editor(page)).toBeDisabled()
+  await expect(page.locator('.bubble blockquote')).toHaveText(questions[0])
+  await action(page, 'Ver pendência').click()
+  await page.getByLabel('Recibo da simulação').selectOption('entregue')
+  await action(page, 'Registrar recibo').click()
+  await expect(editor(page)).toBeEnabled()
+  await page.reload()
+  await thread(page, names[0]).click()
+  await expect(page.locator('.bubble blockquote')).toHaveText(questions[0])
+  await expect(page.locator('.bubble').getByText('Entregue')).toBeVisible()
+  expect(comandos).toHaveLength(2)
+  expect(comandos[0]).toMatchObject({ acao: 'responder', citada: 3, canal: 1, revisao: 0, versao: 1 })
+  expect(comandos[1]).toMatchObject({ acao: 'conciliar', alvo: 4, versao: 2 })
+})
+
+test('escolha da aba mantém o ensaio local separado da entrada simulada', async ({ page }) => {
+  const { comandos } = await piloto(page)
+  await action(page, 'Simulador').click()
+  await page.getByLabel('Salvar respostas e anexos').selectOption({ label: 'Só nesta aba, até sair da tela' })
+  await page.getByLabel('Mensagem do cliente').fill('Preciso de ajuda')
+  await action(page, 'Receber mensagem').click()
+  await expect(page.locator('.bubble').getByText('Preciso de ajuda')).toBeVisible()
+  await editor(page).fill('Resposta local')
+  await simular(page).click()
+  await expect(page.locator('.ensaio')).toContainText('Só nesta aba')
+  expect(comandos.map(op => op.acao)).toEqual(['cliente'])
+})
+
+test('nova entrada invalida a versão do rascunho e o Direct só informa aceite', async ({ page }) => {
+  const { row, comandos, mensagens } = await piloto(page, 'instagram')
+  const enviar = action(page, 'Simular envio pelo Instagram')
+  await editor(page).fill('Resposta do Direct')
+  row.versao++
+  mensagens.push({ id: ++row.ultima, tipo: 'inbound', instante: timestamp(-1), texto: 'Correção' })
+  await action(page, 'Atualizar caixa').click()
+  await expect(enviar).toBeDisabled()
+  await action(page, 'Revisei o rascunho e quero mantê-lo').click()
+  await enviar.click()
+  await expect(page.getByText('Aceita · entrega não informada')).toBeVisible()
+  expect(comandos).toHaveLength(1)
+  expect(comandos[0].versao).toBe(2)
+})
+
+test('formulário comercial mantém produto e valor quando o cliente escreve', async ({ page }) => {
+  await piloto(page)
+  const venda = action(page, 'Painel de venda')
+  if (await venda.getAttribute('aria-expanded') === 'false') await venda.click()
+  const produto = page.getByLabel('Produto de interesse')
+  const valor = page.getByLabel('Valor total (R$)')
+  await produto.fill('Fonte de notebook')
+  await valor.fill('1.299,90')
+  if (!(await action(page, 'Simulador').isVisible())) await action(page, 'Fechar venda').click()
+  await action(page, 'Simulador').click()
+  await page.getByLabel('Mensagem do cliente').fill('Estou conferindo')
+  await action(page, 'Receber mensagem').click()
+  await expect(page.locator('.bubble').getByText('Estou conferindo')).toBeVisible()
+  if (await venda.getAttribute('aria-expanded') === 'false') await venda.click()
+  await expect(produto).toHaveValue('Fonte de notebook')
+  await expect(valor).toHaveValue('1.299,90')
+})

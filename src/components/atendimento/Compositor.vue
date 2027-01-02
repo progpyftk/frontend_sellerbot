@@ -2,6 +2,9 @@
   <div class="compositor" @keydown.esc="esc">
     <div v-if="aviso" class="nota" role="status">{{ aviso }}</div>
     <div v-if="erro" role="alert">{{ erro }}</div>
+    <button v-if="conferirAnexo && !travado" class="revisar" @click="versaoAnexo = versao">
+      A conversa mudou · Manter este anexo
+    </button>
     <div v-if="anexo" class="anexo">
       <AnexoMidia :anexo="anexo" compacta :visivel="visivel" @invalido="invalido = true" />
       <button aria-label="Remover anexo" :disabled="travado" @click="remover"><q-icon name="close" /></button>
@@ -23,12 +26,12 @@
       <button v-if="!anexo" :disabled="lendo || travado" aria-label="Gravar áudio" @click="gravar">
         <q-icon name="mic_none" /><q-tooltip>Gravar áudio · até 2 minutos</q-tooltip>
       </button>
-      <button class="acao" :disabled="!pronto" aria-label="Simular envio" @click="enviar">
-        <q-icon name="send" /><q-tooltip>Simular envio</q-tooltip>
+      <button class="acao" :disabled="!pronto" :aria-label="rotulo" @click="enviar">
+        <q-icon name="send" /><span v-if="rede">{{ rede }}</span><q-tooltip>{{ rotulo }}</q-tooltip>
       </button>
     </div>
     <div class="rodape">
-      <small><q-icon name="science" /> Simulação nesta aba · Nada sai para o cliente</small>
+      <small><q-icon name="science" /> {{ rede ? 'Simulação · Mensagem e anexo salvos no SellerBot' : 'Simulação nesta aba · Nada sai para o cliente' }}</small>
       <button v-if="temEnvios" :disabled="travado" @click="$emit('limpar')">Limpar envios</button>
     </div>
   </div>
@@ -40,12 +43,14 @@ import AnexoMidia from './AnexoMidia.vue'
 import { anexoLocal, formatos, limite, verificarDocumento } from './midias'
 
 const props = defineProps({
-  travado: Boolean, aviso: String, visivel: Boolean, temEnvios: Boolean,
+  rede: String, revisao: Boolean, versao: Number, travado: Boolean, aviso: String, visivel: Boolean, temEnvios: Boolean,
   simular: { type: Function, required: true },
 })
 const emit = defineEmits(['limpar', 'enviado'])
 const texto = defineModel({ type: String, required: true })
 const anexo = shallowRef(null)
+const rotulo = computed(() => props.rede ? 'Simular envio pelo ' + props.rede : 'Simular envio')
+const versaoAnexo = ref(null)
 const invalido = ref(false)
 const lendo = ref(false)
 const arquivo = ref(null)
@@ -53,7 +58,8 @@ const erro = ref('')
 const estado = ref('')
 const segundos = ref(0)
 const tempo = computed(() => Math.floor(segundos.value / 60) + ':' + String(segundos.value % 60).padStart(2, '0'))
-const pronto = computed(() => !invalido.value && !lendo.value && !props.travado && !estado.value && !!(texto.value.trim() || anexo.value))
+const conferirAnexo = computed(() => anexo.value && props.rede && versaoAnexo.value !== props.versao)
+const pronto = computed(() => !props.revisao && !conferirAnexo.value && !invalido.value && !lendo.value && !props.travado && !estado.value && !!(texto.value.trim() || anexo.value))
 let sessao = 0
 let gravador, stream, timer, limiteTempo
 function remover() {
@@ -68,12 +74,16 @@ function escolher(event) {
 }
 async function preparar(file) {
   const id = sessao
+  const versao = props.versao
   lendo.value = true
   erro.value = ''
   try {
     const candidato = anexoLocal(file)
     await verificarDocumento(candidato)
-    if (id === sessao) anexo.value = candidato
+    if (id === sessao) {
+      versaoAnexo.value = versao
+      anexo.value = candidato
+    }
   } catch (e) {
     if (id === sessao) erro.value = e.message
   } finally { lendo.value = false }
@@ -154,7 +164,7 @@ async function gravar() {
     limiteTempo = setTimeout(parar, 120000)
   } catch { if (id === sessao) falhar() }
 }
-defineExpose({ cancelar })
+defineExpose({ cancelar, remover })
 function ocultar() { if (document.hidden) cancelar() }
 watch(() => props.travado || !props.visivel, inativo => { if (inativo) cancelar() })
 onMounted(() => document.addEventListener('visibilitychange', ocultar))
@@ -173,6 +183,8 @@ button { color: #405f79; border-radius: 10px; min-width: 40px; min-height: 40px;
 button:focus-visible { outline: 2px solid #146897; }
 button:enabled:hover { background: #f8e8f0; color: var(--wine); }
 button:disabled { opacity: .46; cursor: default; }
+.acao span { font-size: 11px; display: block; font-weight: 700; }
+.revisar { color: var(--wine); font-size: 12px; font-weight: 700; }
 .acao { background: var(--wine); color: white; }
 textarea { flex: 1; min-width: 0; padding: 7px 2px; line-height: 20px; resize: none; outline: none; }
 .rodape { justify-content: space-between; margin-top: 5px; color: #506780; }

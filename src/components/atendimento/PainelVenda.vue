@@ -10,10 +10,10 @@
     <template v-else-if="dados">
       <form v-if="item.minha && !item.bloqueio" @submit.prevent="registrar">
         <label>Produto de interesse
-          <input required maxlength="140" v-model.trim="produto" placeholder="Nome ou modelo" />
+          <input :disabled="travado" required maxlength="140" v-model.trim="produto" placeholder="Nome ou modelo" />
         </label>
         <label>Valor total (R$)
-          <input required inputmode="decimal" v-model.trim="valor" placeholder="0,00"
+          <input :disabled="travado" required inputmode="decimal" v-model.trim="valor" placeholder="0,00"
             :aria-invalid="!!valor && !decimal" :aria-describedby="valor ? 'ajuda-valor' : undefined" />
         </label>
         <small v-if="valor" id="ajuda-valor" :class="{ erro: !decimal }" role="status">
@@ -52,8 +52,9 @@ import { useRegistros } from './useRegistros'
 const props = defineProps({ item: { type: Object, required: true }, travado: Boolean })
 const emit = defineEmits(['vender', 'fechar', 'revalidar'])
 const { dados, linhas, falha, carregar, carregando } = useRegistros('oportunidades', props.item)
-const produto = ref('')
-const valor = ref('')
+// A troca de versão remonta o histórico. Os campos pertencem à conversa aberta.
+const produto = defineModel('produto', { type: String, default: '' })
+const valor = defineModel('valor', { type: String, default: '' })
 const confirmar = ref(null)
 const estados = { aberta: 'Em aberto', pago: 'Pago', pendente: 'Pendente' }
 const dia = data => new Date(data).toLocaleDateString('pt-BR')

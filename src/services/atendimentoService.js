@@ -21,3 +21,16 @@ export const agente = async signal => (await api.get(central + 'agente/', { sign
 export const salvarAgente = async (dados, signal) => (await api.put(central + 'agente/', dados, { signal })).data
 export const vender = async (item, dados, signal) =>
   (await api.post(base + item.id + '/comercial/', { ...dados, versao: item.versao }, { signal })).data
+
+export async function registrarSimulacao(id, dados, arquivo, signal) {
+  let body = dados
+  if (arquivo) {
+    body = new FormData()
+    body.append('dados', JSON.stringify(dados))
+    body.append('arquivo', arquivo)
+  }
+  return (await api.post(base + id + '/simulacao/', body, { signal, timeout: 45000 })).data
+}
+
+export const baixarAnexo = async (id, mensagem, signal) =>
+  (await api.get(base + id + '/anexos/' + mensagem + '/', { signal, responseType: 'blob' })).data

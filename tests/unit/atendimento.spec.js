@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { useCaixa } from 'src/components/atendimento/useCaixa'
-import { listar, consultar, executar } from 'src/services/atendimentoService'
+import { listar, consultar, executar, registrarSimulacao } from 'src/services/atendimentoService'
 import { podeAbrir } from 'src/utils/acessos'
 
 vi.mock('src/services/atendimentoService', () => ({
-  listar: vi.fn(), consultar: vi.fn(), executar: vi.fn(),
+  listar: vi.fn(), consultar: vi.fn(), executar: vi.fn(), registrarSimulacao: vi.fn(),
 }))
 
 const item = id => ({
@@ -45,6 +45,91 @@ describe('Atendimento privado', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  const pronta = (overrides = {}) => ({ ...item(1), minha: true, saida: { revisao: 2, controle: true }, ...overrides })
+  const resposta = { acao: 'responder', texto: 'Resposta' }
+
+  it('envia uma única operação com o canal original e revisão da conta', async () => {
+    consultar.mockResolvedValue(pronta())
+    await caixa.abrir(1)
+    caixa.rascunho.value = resposta.texto
+    const lenta = delayed()
+    registrarSimulacao.mockReturnValueOnce(lenta.promise)
+    const envio = caixa.operar(resposta)
+    expect(await caixa.operar(resposta)).toBe(false)
+    expect(registrarSimulacao).toHaveBeenCalledTimes(1)
+    expect(registrarSimulacao.mock.calls[0][1]).toMatchObject({ ...resposta, canal: 1, versao: 2, revisao: 2 })
+    lenta.resolve(pronta({ versao: 3 }))
+    expect(await envio).toBe(true)
+    expect(caixa.rascunho.value).toBe('')
+  })
+
+  it('bloqueia rascunho antigo e preserva o texto no conflito', async () => {
+    consultar.mockResolvedValue(pronta())
+    await caixa.abrir(1)
+    caixa.rascunho.value = resposta.texto
+    const corrigida = pronta({ versao: 3 })
+    consultar.mockResolvedValue(corrigida)
+    registrarSimulacao.mockRejectedValueOnce({ response: { status: 409, data: { atual: corrigida } } })
+    expect(await caixa.operar(resposta)).toBe(false)
+    expect(caixa.rascunho.value).toBe(resposta.texto)
+    expect(caixa.desatualizado.value).toBe(true)
+    expect(await caixa.operar(resposta)).toBe(false)
+    expect(registrarSimulacao).toHaveBeenCalledTimes(1)
+  })
+
+  it('recupera após queda pela operação salva sem transmitir de novo', async () => {
+    consultar.mockResolvedValue(pronta())
+    await caixa.abrir(1)
+    caixa.rascunho.value = resposta.texto
+    registrarSimulacao.mockRejectedValueOnce(new Error('rede'))
+    expect(await caixa.operar(resposta)).toBe(false)
+    expect(caixa.rascunho.value).toBe(resposta.texto)
+    expect(caixa.travado.value).toBe(true)
+    const { operacao } = registrarSimulacao.mock.calls[0][1]
+    consultar.mockResolvedValue(pronta({ versao: 3, mensagens: [{ id: 8, operacao }] }))
+    await caixa.sincronizar()
+    expect(caixa.confirmado.value).toBe(operacao)
+    expect(caixa.rascunho.value).toBe('')
+    expect(registrarSimulacao).toHaveBeenCalledTimes(1)
+  })
+
+  it('descarta o retorno da simulação ao trocar de empresa', async () => {
+    consultar.mockResolvedValue(pronta())
+    await caixa.abrir(1)
+    caixa.rascunho.value = resposta.texto
+    const lenta = delayed()
+    registrarSimulacao.mockReturnValueOnce(lenta.promise)
+    const envio = caixa.operar(resposta)
+    sessionStorage.setItem('clienteAberto', '9')
+    lenta.resolve(pronta({ versao: 3 }))
+    expect(await envio).toBe(false)
+    expect(caixa.atual.value).toBeNull()
+    expect(caixa.rascunho.value).toBe('')
+    expect(caixa.indisponivel.value).toBe(true)
+  })
+
+  it('bloqueia saídas enquanto há uma pendência e não permite adulterar o texto', async () => {
+    consultar.mockResolvedValue(pronta({ saida: { bloqueio: 'Pendente' } }))
+    await caixa.abrir(1)
+    caixa.rascunho.value = resposta.texto
+    expect(await caixa.operar(resposta)).toBe(false)
+    consultar.mockResolvedValue(pronta())
+    await caixa.abrir(1)
+    expect(await caixa.operar({ ...resposta, texto: 'alterada' })).toBe(false)
+    expect(registrarSimulacao).not.toHaveBeenCalled()
+  })
+
+  it('identifica novas entradas e limpa o aviso ao abrir a conversa', async () => {
+    const nova = page()
+    nova.results[0] = { ...item(1), ultima: 12, tipo: 'inbound', remetente: 'Bia' }
+    listar.mockResolvedValue(nova)
+    await caixa.sincronizar()
+    expect(caixa.novas.has(1)).toBe(true)
+    expect(caixa.avisoEntrada.value).toContain('Bia')
+    await caixa.abrir(1)
+    expect(caixa.novas.has(1)).toBe(false)
   })
 
   it('envio local isolado por conversa, removido ao revogar o canal', async () => {
