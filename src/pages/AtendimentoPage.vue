@@ -26,7 +26,7 @@
     </div>
     <IndicadoresCentral v-if="global" :dados="resumo" geral />
     <template v-else-if="atual">
-      <CaixaPrivada ref="caixa" v-show="aba === 'conversas'" :key="atual.id" />
+      <CaixaPrivada ref="caixa" :visivel="aba === 'conversas'" v-show="aba === 'conversas'" :key="atual.id" />
       <PerfilAgente v-if="contas?.gerencia && contas.empresa === atual.id" v-show="aba === 'agente'"
         :key="'agente-' + atual.id" ref="agente" :visivel="aba === 'agente'" :pausado="semConfirmacao || erro" />
       <RegistrosEmpresa v-if="aba !== 'conversas' && aba !== 'agente'" :aba="aba" :contas="contas"

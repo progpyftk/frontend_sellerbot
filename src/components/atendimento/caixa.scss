@@ -108,7 +108,7 @@ aside { border-right: 1px solid var(--line); }
 .title { flex: 1; min-width: 0; }
 .title span { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 .main-action { padding: 10px 16px; background: var(--wine); color: white; border-radius: 9px; font-size: 13px; }
-.main-action i, .assignment i, .editor i { font-size: 17px; }
+.main-action i, .assignment i { font-size: 17px; }
 .main-action:hover { background: #791439; }
 .assignment { color: var(--muted); flex-wrap: wrap; font-size: 12px; border-bottom: 1px solid var(--line); padding: 0 22px 15px; }
 .operator { max-width: 44%; }
@@ -123,15 +123,15 @@ aside { border-right: 1px solid var(--line); }
 .bubble footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--muted); }
 .bubble time { font-size: inherit; }
 .outgoing { background: #e2eef9; margin-left: auto; border-color: #c8dded; border-radius: 16px 3px 16px 16px; }
+.bubble.amostra, .bubble.ensaio { max-width: 94%; }
+.bubble.amostra { padding: 8px 10px 6px; }
+.bubble.ensaio footer { color: #325878; }
 .media { color: #805003; }
-.editor { padding: 14px 20px; border-top: 1px solid var(--line); }
-.editor small { display: block; margin-top: 6px; }
 .notice { font-size: 13px; margin-bottom: 10px; font-weight: 600; }
-.editor textarea { display: block; border: 1px solid #b8cbd6; border-radius: 10px; padding: 10px 12px; width: 100%; resize: none; }
-.editor textarea:disabled { background: #f6f8fa; }
+
 @media (max-width: 1050px) {
   .inbox { gap: 10px; }
-  .identity, .editor, .history { padding: 12px; }
+  .identity, .history { padding: 12px; }
   .assignment { padding: 0 12px 10px; }
   .main-action { padding: 9px; }
 }
@@ -145,8 +145,6 @@ aside { border-right: 1px solid var(--line); }
   .networks button { padding: 9px 3px; }
   .assignment { gap: 8px; }
   .assignment button { padding: 6px 2px; }
-  .editor { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-  .editor small { font-size: 11px; }
   .identity { gap: 8px; }
   .title span { font-size: 11px; }
   .operator { max-width: 50%; }
@@ -174,7 +172,7 @@ aside { border-right: 1px solid var(--line); }
     .comercial .detail { display: none; }
   }
   @container caixa (max-width: 1110px) {
-    .identity, .editor, .history { padding: 12px; }
+    .identity, .history { padding: 12px; }
     .identity { gap: 8px; }
     .main-action { padding: 10px; }
     .assignment { padding: 0 12px 10px; gap: 8px; }

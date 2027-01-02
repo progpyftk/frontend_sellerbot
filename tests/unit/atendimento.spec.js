@@ -47,6 +47,50 @@ describe('Atendimento privado', () => {
     vi.useRealTimers()
   })
 
+  it('envio local isolado por conversa, removido ao revogar o canal', async () => {
+    consultar.mockImplementation(async id => ({ ...item(id), minha: true }))
+    await caixa.abrir(1)
+    caixa.rascunho.value = 'Texto inicial'
+    expect(await caixa.simular(null)).toBe(true)
+    expect(executar).not.toHaveBeenCalled()
+    expect(caixa.rascunho.value).toBe('')
+    await caixa.abrir(2)
+    expect(caixa.locais.value).toHaveLength(0)
+    await caixa.abrir(1)
+    expect(caixa.locais.value[0].texto).toBe('Texto inicial')
+    listar.mockResolvedValueOnce(page([2]))
+    await caixa.sincronizar()
+    await caixa.abrir(1)
+    expect(caixa.locais.value).toHaveLength(0)
+  })
+
+  it('versão nova impede o envio e mantém o rascunho', async () => {
+    consultar.mockResolvedValueOnce({ ...item(1), minha: true })
+    await caixa.abrir(1)
+    caixa.rascunho.value = 'Minha resposta'
+    consultar.mockResolvedValueOnce({ ...item(1), minha: true, versao: 3 })
+    expect(await caixa.simular(null)).toBe(false)
+    expect(caixa.rascunho.value).toBe('Minha resposta')
+    expect(caixa.locais.value).toHaveLength(0)
+  })
+
+  it('não duplica o ensaio ao clicar duas vezes e falha de rede não perde texto', async () => {
+    consultar.mockImplementation(async id => ({ ...item(id), minha: true }))
+    await caixa.abrir(1)
+    caixa.rascunho.value = 'Resposta'
+    const lenta = delayed()
+    consultar.mockReturnValueOnce(lenta.promise)
+    const envio = caixa.simular(null)
+    expect(await caixa.simular(null)).toBe(false)
+    lenta.resolve({ ...item(1), minha: true })
+    await envio
+    expect(caixa.locais.value).toHaveLength(1)
+    caixa.rascunho.value = 'Segunda resposta'
+    consultar.mockRejectedValueOnce(new Error('rede'))
+    expect(await caixa.simular(null)).toBe(false)
+    expect(caixa.rascunho.value).toBe('Segunda resposta')
+  })
+
   it('usa a proteção de rota da área', () => {
     expect(podeAbrir({ areas: {} }, 'atendimento')).toBe(false)
     expect(podeAbrir({ areas: null, is_staff: true }, 'atendimento')).toBe(false)

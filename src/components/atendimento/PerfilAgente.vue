@@ -1,7 +1,7 @@
 <template>
   <section class="agent" aria-label="Perfil do agente">
     <h2>Agente de {{ atual.nome }}</h2>
-    <p>Perfil de simulação. A geração de respostas e o envio estão desativados.</p>
+    <p>Configure o atendimento desta empresa. As mudanças só valem para a simulação.</p>
     <div v-if="aviso" ref="feedback" class="feedback" role="status">
       {{ aviso }}
       <button v-if="!perfil || (conflito && !remoto)" :disabled="ocupado" @click="consultar">
@@ -18,25 +18,52 @@
       <button @click="usarServidor">Descartar rascunho e usar versão salva</button>
       <button @click="manterEdicao">Manter meu rascunho para revisar</button>
     </section>
-    <form v-if="perfil" @submit.prevent="salvar">
+    <div v-if="perfil" class="configuracao">
+    <form @submit.prevent="salvar">
       <fieldset :disabled="ocupado" @input="limparSucesso">
         <legend v-if="conflito">Seu rascunho</legend>
+        <h3>Identidade e canais</h3>
+        <label class="ativo"><input type="checkbox" v-model="perfil.ativo" /> Ativo na simulação</label>
         <label>Nome do agente<input required maxlength="60" v-model.trim="perfil.nome" /></label>
         <label>Tom de voz
           <select v-model="perfil.tom">
             <option v-for="(nome, valor) in tons" :key="valor" :value="valor">{{ nome }}</option>
           </select>
         </label>
+        <label>Canais do agente
+          <select v-model="perfil.canais">
+            <option v-for="(nome, valor) in canais" :key="valor" :value="valor">{{ nome }}</option>
+          </select>
+        </label>
+        <label>Saudação personalizada
+          <textarea rows="2" maxlength="300" v-model="perfil.saudacao" placeholder="Deixe em branco para usar o nome e o tom de voz." />
+        </label>
+        <h3>Conhecimento e limites</h3>
         <label>Conhecimento da empresa<textarea rows="4" maxlength="3000" v-model="perfil.conhecimento" /></label>
         <label>Regras comerciais<textarea rows="4" maxlength="2000" v-model="perfil.regras" /></label>
         <small>Use somente orientações de atendimento. Não inclua senhas, tokens ou dados de clientes.</small>
-        <label><input type="checkbox" v-model="perfil.ativo" /> Ativo na simulação</label>
+        <h3>Áudios, imagens e atendimento humano</h3>
+        <label>Ao receber um anexo
+          <select v-model="perfil.midias">
+            <option v-for="(nome, valor) in midias" :key="valor" :value="valor">{{ nome }}</option>
+          </select>
+        </label>
+        <label>Quando chamar a equipe
+          <textarea rows="3" maxlength="600" v-model="perfil.escalonamento" placeholder="Ex. troca, pagamento ou dúvida sem resposta confirmada." />
+        </label>
+        <label>Mensagem de encaminhamento
+          <textarea rows="2" maxlength="300" v-model="perfil.transicao" placeholder="Vou chamar alguém da equipe para ajudar você." />
+        </label>
+        <div class="acoes">
         <button class="save" :disabled="pausado || ocupado || conflito || !perfil.nome">
           {{ ocupado ? 'Aguarde…' : 'Salvar perfil' }}
         </button>
         <small v-if="alterado">Rascunho nesta aba até você trocar de empresa ou sair do Atendimento.</small>
+        </div>
       </fieldset>
     </form>
+    <PreviaAgente :perfil="perfil" />
+    </div>
     <p v-else-if="ocupado" role="status">Carregando perfil…</p>
   </section>
 </template>
@@ -45,15 +72,19 @@
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { agente, salvarAgente } from 'src/services/atendimentoService'
 import { centralKey } from './useCentral'
+import PreviaAgente from './PreviaAgente.vue'
+import { padroes, canais, midias, tons } from './previaAgente'
 
 const props = defineProps({ visivel: Boolean, pausado: Boolean })
 const { atual, validar, atualizar } = inject(centralKey)
 const empresa = atual.value.id
-const tons = { acolhedor: 'Acolhedor', direto: 'Direto', tecnico: 'Técnico' }
-const campos = { nome: 'Nome', tom: 'Tom', conhecimento: 'Conhecimento', regras: 'Regras', ativo: 'Simulação' }
+const opcoes = { tom: tons, canais, midias }
+const campos = { nome: 'Nome', tom: 'Tom', conhecimento: 'Conhecimento', regras: 'Regras',
+  canais: 'Canais', saudacao: 'Saudação', midias: 'Anexos', escalonamento: 'Quando chamar a equipe',
+  transicao: 'Mensagem de encaminhamento', ativo: 'Simulação' }
 function exibir(dados, campo) {
   if (campo === 'ativo') return dados.ativo ? 'Ativa' : 'Desativada'
-  return campo === 'tom' ? tons[dados.tom] : dados[campo] || 'Em branco'
+  return opcoes[campo] ? opcoes[campo][dados[campo]] : dados[campo] || 'Em branco'
 }
 
 const perfil = ref()
@@ -105,10 +136,10 @@ async function executar(gravar) {
     if (signal.aborted || !validar()) return
     if (resposta.empresa !== empresa || empresa !== atual.value?.id) return revogar()
     if (conflito.value) {
-      remoto.value = resposta.perfil
+      remoto.value = { ...padroes, ...resposta.perfil }
       aviso.value = 'Compare as versões antes de continuar. Seu rascunho está abaixo.'
     } else {
-      carregar(resposta.perfil)
+      carregar({ ...padroes, ...resposta.perfil })
       aviso.value = gravar ? sucesso : ''
     }
   } catch (e) {
@@ -140,7 +171,19 @@ h2, h3, legend { font: inherit; font-weight: 800; margin: 0; }
 h2 { font-size: 18px; }
 p { color: #4b6478; margin: 6px 0 16px; }
 fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
-form, .feedback, .comparison { max-width: 620px; }
+form, .feedback, .comparison { min-width: 0; max-width: 680px; }
+.configuracao { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); align-items: start; gap: 32px; max-width: 1200px; }
+.configuracao > section { position: sticky; top: 0; }
+.agent { container: perfil / inline-size; }
+fieldset h3 { font-size: 15px; padding: 18px 0 4px; margin-top: 18px; border-top: 1px solid #dbe5ec; }
+fieldset h3:first-of-type { border: 0; margin: 0; padding-top: 0; }
+.ativo { display: flex; gap: 7px; align-items: center; color: #385570; }
+.ativo input { accent-color: #991849; width: 18px; height: 18px; }
+.acoes { position: sticky; bottom: -1px; background: white; border-top: 1px solid #dbe5ec; padding: 12px 0; }
+@container perfil (max-width: 730px) {
+  .configuracao { display: block; }
+  .configuracao > section { position: static; margin-top: 18px; }
+}
 .comparison, .feedback { padding: 12px 15px; border-radius: 10px; background: #eef5f9; margin-bottom: 14px; }
 .comparison { background: #fffbf3; border: 1px solid #ead8af; }
 dt { font-weight: 700; }

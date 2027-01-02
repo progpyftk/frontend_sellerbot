@@ -24,6 +24,8 @@ export function useCaixa(aoAlterar, empresaEsperada) {
   const aviso = ref('')
   const indisponivel = ref(false)
   const rascunhos = reactive(new Map())
+  const ensaios = reactive(new Map())
+  const locais = computed(() => atual.value ? ensaios.get(chave(atual.value))?.mensagens || [] : [])
   const cliente = getClienteId()
   const login = operador()
   let empresa = null
@@ -57,6 +59,7 @@ export function useCaixa(aoAlterar, empresaEsperada) {
     comando?.abort()
     fechar()
     rascunhos.clear()
+    ensaios.clear()
     linhas.value = []
     total.value = 0
     cursor.value = null
@@ -132,7 +135,10 @@ export function useCaixa(aoAlterar, empresaEsperada) {
     } catch (e) {
       if (req.signal.aborted) return
       if ([403, 404].includes(e.response?.status)) {
-        if (antes) rascunhos.delete(chave(antes))
+        if (antes) {
+          rascunhos.delete(chave(antes))
+          ensaios.delete(chave(antes))
+        }
         fechar()
         linhas.value = linhas.value.filter(row => row.id !== id)
         return sincronizar()
@@ -145,6 +151,7 @@ export function useCaixa(aoAlterar, empresaEsperada) {
 
   function conferirCanais(ids) {
     const permitidos = new Set(ids)
+    for (const [key, item] of ensaios) if (!permitidos.has(item.canal)) ensaios.delete(key)
     for (const [key, draft] of rascunhos) if (!permitidos.has(draft.canal)) rascunhos.delete(key)
     const canal = atual.value?.canal ?? linhas.value.find(row => row.id === selecionada.value)?.canal
     if (canal && !permitidos.has(canal)) fechar()
@@ -201,6 +208,45 @@ export function useCaixa(aoAlterar, empresaEsperada) {
         carregando.value = false
       }
     }
+  }
+
+  // Revalida a permissão com uma leitura. Texto, arquivos e gravações ficam só na memória.
+  async function simular(anexo) {
+    const item = atual.value
+    if (!item?.minha || item.bloqueio || travado.value || !ativa() || !navigator.onLine) return false
+    const texto = rascunho.value.trim()
+    if (!texto && !anexo) return false
+    const todas = [...ensaios.values()].flatMap(v => v.mensagens)
+    const bytes = todas.reduce((n, m) => n + (m.anexo?.arquivo.size || 0), 0)
+    if (todas.length >= 100 || bytes + (anexo?.arquivo.size || 0) > 40 * 1024 ** 2) {
+      aviso.value = 'Limite da simulação nesta aba. Limpe os envios de teste para continuar.'
+      return false
+    }
+    consulta?.abort()
+    detalhe?.abort()
+    ocupada.value = true
+    aviso.value = ''
+    try {
+      await buscarDetalhe(item.id, false)
+      const novo = atual.value
+      if (!ativa() || !novo || novo === item || chave(item) !== chave(novo) || falha.value) return false
+      if (novo.versao !== item.versao || !novo.minha || novo.bloqueio) {
+        aviso.value = 'A conversa mudou. Revise antes de simular o envio.'
+        return false
+      }
+      const mensagem = { id: crypto.randomUUID(), instante: new Date().toISOString(), texto, anexo }
+      ensaios.set(chave(item), { canal: item.canal, mensagens: [...locais.value, mensagem] })
+      rascunhos.delete(chave(item))
+      return true
+    } finally {
+      ocupada.value = false
+    }
+  }
+
+  function limparEnvios() {
+    if (!atual.value || ocupada.value) return
+    ensaios.delete(chave(atual.value))
+    aviso.value = ''
   }
 
   async function agir(acao, destino) {
@@ -272,5 +318,5 @@ export function useCaixa(aoAlterar, empresaEsperada) {
   })
 
   return { filtros, linhas, total, cursor, atual, selecionada, carregando, ocupada, travado, falha, aviso,
-    indisponivel, rascunho, desatualizado, abrir, fechar, sincronizar, agir }
+    indisponivel, rascunho, desatualizado, abrir, fechar, sincronizar, agir, locais, simular, limparEnvios }
 }

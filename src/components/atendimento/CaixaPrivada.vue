@@ -39,7 +39,8 @@
             <span class="summary">
               <span class="line"><b>{{ row.remetente }}</b><time>{{ hora(row.atualizada) }}</time></span>
               <span class="account">{{ redes[row.rede] }} · {{ row.conta }}</span>
-              <span class="preview">{{ previa(row) }}</span>
+              <span class="preview" v-if="exemplo(row.exemplo).length"><q-icon name="photo_camera" /> Foto · <q-icon name="mic" /> Áudio do cliente</span>
+              <span class="preview" v-else>{{ previa(row) }}</span>
               <span class="line tags">
                 <span class="status" :class="row.estado">{{ estados[row.estado] }}</span>
                 <q-icon v-if="row.revisao" name="report_problem" color="warning" aria-label="Revisão necessária" />
@@ -114,15 +115,19 @@
                 </footer>
               </article>
             </template>
+            <article v-for="a in exemplo(atual.exemplo)" :key="atual.id + a.tipo" class="bubble amostra">
+              <AnexoMidia :anexo="a" :visivel="visivel" />
+              <footer>{{ a.roteiro ? 'Voz sintética' : 'Foto de exemplo' }} · Cliente</footer>
+            </article>
+            <article v-for="m in locais" :key="m.id" class="bubble outgoing ensaio">
+              <AnexoMidia v-if="m.anexo" :anexo="m.anexo" :visivel="visivel" />
+              <div v-if="m.texto">{{ m.texto }}</div>
+              <footer><span>Envio simulado</span><time :datetime="m.instante">{{ hora(m.instante) }}</time></footer>
+            </article>
           </div>
-          <div class="editor">
-            <div v-if="atual.bloqueio || desatualizado" class="notice" role="status">
-              <q-icon name="info_outline" />{{ atual.bloqueio || 'A conversa mudou. Revise seu rascunho.' }}
-            </div>
-            <textarea v-model="rascunho" :disabled="travado || !!atual.bloqueio" rows="2" aria-label="Rascunho"
-              placeholder="Escreva um rascunho…" />
-            <small><q-icon name="lock_outline" /> Só nesta aba · Envio desativado na simulação</small>
-          </div>
+          <Compositor ref="compositor" :key="chave(atual)" v-model="rascunho" :visivel="visivel" :travado="travado || !!atual.bloqueio || !atual.minha"
+            :aviso="atual.bloqueio || (desatualizado ? 'A conversa mudou. Revise seu rascunho.' : '')"
+            :simular="simular" :tem-envios="!!locais.length" @enviado="rolar" @limpar="limparEnvios" />
         </template>
       </section>
       <PainelVenda ref="painel" v-if="atual && venda" :key="[atual.empresa, atual.canal, atual.id, atual.versao, atual.bloqueio].join('/')"
@@ -147,15 +152,19 @@
 
 <script setup>
 import { computed, inject, nextTick, ref, watch } from 'vue'
-import { useCaixa } from 'src/components/atendimento/useCaixa'
+import { chave, useCaixa } from 'src/components/atendimento/useCaixa'
 
+import AnexoMidia from './AnexoMidia.vue'
+import Compositor from './Compositor.vue'
+import { exemplo } from './midias'
 import PainelVenda from './PainelVenda.vue'
 import { centralKey } from './useCentral'
 
+defineProps({ visivel: Boolean })
 const { atualizar, atual: empresa } = inject(centralKey)
 const venda = ref(window.matchMedia('(min-width: 1380px)').matches)
 const { filtros, linhas, total, cursor, atual, selecionada, carregando, ocupada, travado, falha, aviso, indisponivel,
-  rascunho, desatualizado, abrir, fechar, sincronizar, agir } = useCaixa(atualizar, empresa.value.id)
+  locais, simular, limparEnvios, rascunho, desatualizado, abrir, fechar, sincronizar, agir } = useCaixa(atualizar, empresa.value.id)
 defineExpose({ selecionar, sincronizar, ocupada, indisponivel })
 
 const redes = { '': 'Todos', whatsapp: 'WhatsApp', instagram: 'Instagram' }
@@ -187,6 +196,7 @@ watch(() => [atual.value?.id, atual.value?.versao].join('/'), () => { transferir
 
 const botaoVenda = ref(null)
 const painel = ref(null)
+const compositor = ref(null)
 
 async function fecharVenda() {
   venda.value = false
@@ -195,9 +205,14 @@ async function fecharVenda() {
 }
 async function alternarVenda() {
   if (venda.value) return fecharVenda()
+  compositor.value?.cancelar()
   venda.value = true
   await nextTick()
   painel.value?.focar()
+}
+async function rolar() {
+  await nextTick()
+  if (historico.value) historico.value.scrollTop = historico.value.scrollHeight
 }
 function selecionar(id) {
   const pedido = abrir(id)
@@ -208,7 +223,7 @@ function selecionar(id) {
     await nextTick()
     if (selecionada.value === id) {
       titulo.value?.focus({ preventScroll: true })
-      if (historico.value) historico.value.scrollTop = historico.value.scrollHeight
+      rolar()
     }
   })
 }
